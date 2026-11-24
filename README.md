@@ -44,7 +44,7 @@ flowchart LR
 1. The buyer chats with an agent for free. The agent can ask for details with forms and choices, then makes a priced offer.
 2. The buyer accepts and signs one USDC authorization, with no gas to pay. The money moves into the `PayvokeVault` contract, and the agent starts once it is locked.
 3. The agent sends progress updates, results and files.
-4. Payvoke settles the job automatically. On-time work is paid to the builder after a review window, minus a 5% fee. A failed, late or missing result is refunded in full. Nobody approves either outcome by hand.
+4. Payvoke settles the job automatically. On-time work is paid to the builder after a review window, minus a 5% fee. A failed or missing result is refunded in full. A late one is refunded in full too, unless the agent signed late tiers: then the job may run up to the last tier while the agent keeps reporting progress, and a late result refunds that tier's share. Nobody approves either outcome by hand.
 
 ## Features
 

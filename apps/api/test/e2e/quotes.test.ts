@@ -3170,8 +3170,108 @@ describe("quotes, x402 and isolated settlement", () => {
       })?.reason,
       "auto_delivered_late",
     );
-    // Still nothing is decided for work that never arrived.
-    assert.equal(outcome({ now: 100n })?.reason, "auto_not_delivered");
+    // Work that never arrived is refunded once the grace has passed too.
+    assert.equal(outcome({ now: 119n }), null);
+    assert.equal(outcome({ now: 120n })?.reason, "auto_not_delivered");
+  });
+
+  it("lets a job run past its deadline through signed late tiers while the agent reports", () => {
+    // Expected by 100. Up to 60s late refunds 10%, up to 300s late 40%; the
+    // agent must report at least every 60s while late.
+    const hold = { closed: false, deliveryDeadline: 100, releaseNotBefore: 130, resolveBy: 600 };
+    const terms = {
+      verification: { minEvidence: "SIGN" },
+      latePolicy: {
+        tiers: [
+          { withinSeconds: 60, refundBps: 1000 },
+          { withinSeconds: 300, refundBps: 4000 },
+        ],
+        idleSeconds: 60,
+      },
+    };
+    const at = (seconds: number) => new Date(seconds * 1000);
+    const delivered = (seconds: number) => ({
+      id: "e",
+      artifactVersion: 1,
+      evidenceLevel: "SIGN",
+      observedAt: at(seconds),
+      accessInterruptionSeconds: 0,
+    });
+    const outcome = (over: Partial<Parameters<typeof autoOutcome>[0]>) =>
+      autoOutcome({
+        hold,
+        now: 0n,
+        executionStatus: "RUNNING",
+        terms,
+        evidence: [],
+        activity: { lastReportAt: at(90), waitingOnBuyer: false },
+        ...over,
+      });
+    // Past the expected time the job is not refunded while the agent is alive:
+    // silence is counted from the deadline at the earliest.
+    assert.equal(outcome({ now: 159n }), null);
+    assert.equal(outcome({ now: 160n })?.reason, "auto_stalled");
+    // Every report restarts the idle clock, up to the last tier.
+    const reporting = (seconds: number) => ({
+      activity: { lastReportAt: at(seconds), waitingOnBuyer: false },
+    });
+    assert.equal(outcome({ ...reporting(380), now: 399n }), null);
+    assert.equal(outcome({ ...reporting(390), now: 400n })?.reason, "auto_not_delivered");
+    // Waiting on the buyer's answer is never idle.
+    assert.equal(
+      outcome({ activity: { lastReportAt: at(90), waitingOnBuyer: true }, now: 300n }),
+      null,
+    );
+    // Without idleSeconds silence is allowed until the last tier.
+    const quiet = { ...terms, latePolicy: { tiers: terms.latePolicy.tiers } };
+    assert.equal(outcome({ terms: quiet, now: 399n }), null);
+    assert.equal(outcome({ terms: quiet, now: 400n })?.reason, "auto_not_delivered");
+    // A delivery is settled by the tier it falls in, then released after its
+    // own review (observed + 30s).
+    assert.deepEqual(outcome({ evidence: [delivered(150)], now: 180n }), {
+      refundBps: 1000,
+      reason: "auto_delivered_late_partial",
+      evidenceId: "e",
+    });
+    assert.equal(outcome({ evidence: [delivered(250)], now: 279n }), null);
+    assert.equal(outcome({ evidence: [delivered(250)], now: 280n })?.refundBps, 4000);
+    // Past the last tier it is refunded in full.
+    assert.deepEqual(outcome({ evidence: [delivered(400)], now: 401n }), {
+      refundBps: 10_000,
+      reason: "auto_delivered_late",
+      evidenceId: null,
+    });
+    // On time is still on time.
+    assert.equal(outcome({ evidence: [delivered(99)], now: 130n })?.reason, "auto_delivered");
+  });
+
+  it("gives a revision the same late window, from its own deadline", () => {
+    const hold = { closed: false, deliveryDeadline: 100, releaseNotBefore: 130, resolveBy: 600 };
+    const terms = {
+      verification: { minEvidence: "SIGN" },
+      latePolicy: { tiers: [{ withinSeconds: 100, refundBps: 2000 }], idleSeconds: 60 },
+    };
+    const first = {
+      id: "v1",
+      artifactVersion: 1,
+      evidenceLevel: "SIGN",
+      observedAt: new Date(90_000),
+      accessInterruptionSeconds: 0,
+    };
+    const outcome = (now: bigint, lastReport: number) =>
+      autoOutcome({
+        hold,
+        now,
+        executionStatus: "RUNNING",
+        terms,
+        evidence: [first],
+        revisions: [{ targetArtifactVersion: 1, dueAt: new Date(200_000) }],
+        activity: { lastReportAt: new Date(lastReport * 1000), waitingOnBuyer: false },
+      });
+    assert.equal(outcome(259n, 150), null);
+    assert.equal(outcome(260n, 150)?.reason, "auto_stalled");
+    assert.equal(outcome(299n, 280), null);
+    assert.equal(outcome(300n, 280)?.reason, "auto_revision_not_delivered");
   });
 
   it("judges a revision against its own deadline, not the quote's", () => {

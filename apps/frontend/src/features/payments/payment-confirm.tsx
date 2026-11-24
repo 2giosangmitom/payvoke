@@ -10,7 +10,12 @@ import type { QuoteDocument } from "@payvoke/shared/x402";
 import { Button } from "@/src/components/ui/button";
 import { Spinner } from "@/src/components/ui/spinner";
 import { ErrorNotice } from "@/src/components/layout/page-kit";
-import { formatDuration, formatLatePolicy, formatUsdc } from "@/src/features/apps/format";
+import {
+  formatDelivery,
+  formatDuration,
+  formatLatePolicy,
+  formatUsdc,
+} from "@/src/features/apps/format";
 import { type InstantOrder } from "@/src/features/payments/api";
 import {
   heldKey,
@@ -101,7 +106,7 @@ export function PaymentConfirm({
     deliverySeconds: number;
     reviewSeconds: number;
     refundPolicy: string;
-    latePolicy?: { graceSeconds: number; refundBps: number };
+    latePolicy?: unknown;
   };
 
   const isBuyer = address?.toLowerCase() === buyer.toLowerCase();
@@ -325,7 +330,7 @@ export function PaymentConfirm({
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
         <div>
           <dt className="text-muted-foreground">Delivery</dt>
-          <dd className="font-mono">{duration(definition.deliverySeconds)}</dd>
+          <dd className="font-mono">{formatDelivery(definition.deliverySeconds, definition)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Review window</dt>

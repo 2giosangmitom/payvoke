@@ -32,7 +32,7 @@ import {
   type EvidenceLevel,
 } from "./evidence";
 import { databaseTime, type GasPolicy } from "./journal";
-import { deliveryRecord, deliveryTimeliness, lateRefundBps } from "./timeliness";
+import { deliveryRecord, deliveryTimeliness, latePolicy, lateRefundBps } from "./timeliness";
 import { validateGasPolicy } from "./worker";
 import { financialDeployment, financialJson, readFinalizedHold } from "./finance-ledger";
 
@@ -382,10 +382,12 @@ export class FinanceService {
         evidence: record.evidence.filter((item) => evidenceSatisfies(item.evidenceLevel, minimum)),
         revisions: record.revisions,
         now: block.timestamp,
+        late: latePolicy(terms),
+        activity: record.activity,
       });
       check(timeliness.state !== "pending", "delivery_window_open");
-      // A late delivery is released only within the signed grace, and only
-      // after the agreed share of the hold is refunded to the buyer.
+      // A late delivery is released only within the signed late tiers, and
+      // only after its tier's share of the hold is refunded to the buyer.
       if (timeliness.state === "late") {
         const refundBps = lateRefundBps(terms, timeliness.lateBy);
         check(

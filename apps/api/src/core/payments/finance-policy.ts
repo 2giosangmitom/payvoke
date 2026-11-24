@@ -7,17 +7,20 @@ import { FinanceService, releaseSchedule, type WireDecision } from "./finance";
 import {
   deliveryRecord,
   deliveryTimeliness,
+  latePolicy,
   lateRefundBps,
+  type Activity,
   type Evidence,
   type RevisionWindow,
 } from "./timeliness";
 
 // Payvoke does not arbitrate output quality. Paid work that is not delivered,
-// fails or arrives late is refunded in full, unless the signed terms grant a
-// late-delivery grace: then a slightly late delivery refunds the agreed share
-// and releases the rest after review. Verified on-time delivery is released
-// once the signed review window has passed. Anything the policy cannot decide
-// is left to the buyer's own reclaim after resolveBy.
+// fails or arrives late is refunded in full, unless the signed terms set late
+// tiers: then a late delivery refunds its tier's share and releases the rest
+// after review, and the job may run until the last tier while the agent keeps
+// reporting progress. Verified on-time delivery is released once the signed
+// review window has passed. Anything the policy cannot decide is left to the
+// buyer's own reclaim after resolveBy.
 // `refundBps` is the share of the remaining hold refunded; below 10000 the
 // rest is released to the provider.
 export type AutoOutcome = { refundBps: number; reason: string; evidenceId: string | null };
@@ -42,6 +45,7 @@ export function autoOutcome(input: {
   terms: unknown;
   evidence: Evidence[];
   revisions?: RevisionWindow[];
+  activity?: Activity;
 }): AutoOutcome | null {
   const { hold, now } = input;
   if (hold.closed) return null;
@@ -55,6 +59,8 @@ export function autoOutcome(input: {
     evidence,
     revisions: input.revisions ?? [],
     now,
+    late: latePolicy(input.terms),
+    activity: input.activity,
   });
   const refund = (reason: string): AutoOutcome => ({ refundBps: FULL, reason, evidenceId: null });
   // Releases (all or part of) the hold once the latest delivery's review ends.
@@ -117,7 +123,7 @@ export class AutoFinance {
           include: { invocation: { include: { quote: true } } },
         });
         if (op?.state !== "HELD") continue;
-        const { evidence, revisions } = await deliveryRecord(db, op.invocationId);
+        const { evidence, revisions, activity } = await deliveryRecord(db, op.invocationId);
         const q = op.invocation.quote.document as unknown as QuoteDocument;
         const decide = (h: Hold) =>
           autoOutcome({
@@ -127,6 +133,7 @@ export class AutoFinance {
             terms: (q.termsSnapshot as { definition?: unknown } | null)?.definition,
             evidence,
             revisions,
+            activity,
           });
         // The signed quote carries the same deadlines as the hold.
         if (!decide({ ...q, closed: false })) continue;

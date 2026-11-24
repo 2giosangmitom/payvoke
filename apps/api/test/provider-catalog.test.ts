@@ -1260,11 +1260,11 @@ it("enforces the approved price floor and defaults the evidence floor in signed 
   const defaulted = await command("1000");
   assert.equal(defaulted.statusCode, 201, defaulted.body);
   assert.deepEqual(defaulted.json().revision.terms.verification, { minEvidence: "SIGN" });
-  // A late-delivery grace must leave the whole review before resolveBy, so it
-  // has to be shorter than the deployment's 60s resolution grace.
+  // The late window extends the hold: delivery 600 + review 3600 + resolution
+  // grace 60 + quote lifetime 60 leave 5680s of the 10000s maximum for it.
   const lateTerms = (graceSeconds: number, refundBps = 2000) =>
     command("1000", { latePolicy: { graceSeconds, refundBps } });
-  const tooLong = await lateTerms(60);
+  const tooLong = await lateTerms(5681);
   assert.equal(tooLong.statusCode, 400, tooLong.body);
   assert.equal(tooLong.json().error, "TERMS_EXCEED_POLICY");
   assert.equal((await lateTerms(30, 20_000)).json().error, "INVALID_TERMS");
@@ -1272,6 +1272,27 @@ it("enforces the approved price floor and defaults the evidence floor in signed 
   const graced = await lateTerms(30);
   assert.equal(graced.statusCode, 201, graced.body);
   assert.deepEqual(graced.json().revision.terms.latePolicy, { graceSeconds: 30, refundBps: 2000 });
+  // Tiers: ascending windows, refunds that never fall, an idle limit of at least 60s.
+  const tiered = (latePolicy: unknown) => command("1000", { latePolicy });
+  const tiers = [
+    { withinSeconds: 600, refundBps: 0 },
+    { withinSeconds: 3600, refundBps: 3000 },
+  ];
+  const accepted = await tiered({ tiers, idleSeconds: 300 });
+  assert.equal(accepted.statusCode, 201, accepted.body);
+  assert.deepEqual(accepted.json().revision.terms.latePolicy, { tiers, idleSeconds: 300 });
+  for (const bad of [
+    { tiers: [] },
+    { tiers: [...tiers].reverse() },
+    { tiers: [tiers[1], { withinSeconds: 4000, refundBps: 1000 }] },
+    { tiers, idleSeconds: 30 },
+    { tiers, graceSeconds: 30 },
+  ])
+    assert.equal((await tiered(bad)).statusCode, 400, JSON.stringify(bad));
+  assert.equal(
+    (await tiered({ tiers: [{ withinSeconds: 5681, refundBps: 0 }] })).json().error,
+    "TERMS_EXCEED_POLICY",
+  );
   const receipt = await command("1000", { verification: { minEvidence: "REC" } });
   assert.deepEqual(receipt.json().revision.terms.verification, { minEvidence: "REC" });
 
@@ -1312,7 +1333,7 @@ it("enforces the approved price floor and defaults the evidence floor in signed 
   });
   const quoted = await quote("floor-restored");
   assert.equal(quoted.statusCode, 201, quoted.body);
-  assert.equal(quoted.json().termsSnapshot.schemaVersion, 3);
+  assert.equal(quoted.json().termsSnapshot.schemaVersion, 4);
   assert.deepEqual(quoted.json().termsSnapshot.definition.verification, { minEvidence: "SIGN" });
 
   // Bulk overwrite: the body is the whole list, matched by name.

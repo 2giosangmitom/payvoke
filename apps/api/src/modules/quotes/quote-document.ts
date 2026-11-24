@@ -10,6 +10,8 @@ import {
 import {
   ASSET,
   NETWORK,
+  lateWindowSeconds,
+  readLatePolicy,
   validateQuoteDocument,
   wireQuote,
   type QuoteDocument,
@@ -51,9 +53,13 @@ export type QuoteInput = {
 };
 
 // Deadlines chain from the quote expiry: delivery, then review, then the
-// resolution grace window. The whole hold must fit the policy's maximum.
+// signed late window (a delivery may arrive that late and still needs its
+// full review), then the resolution grace. The whole hold must fit the
+// policy's maximum.
 export function quoteDeadlines(
-  revision: Pick<AppCommandRevision, "deliverySeconds" | "reviewSeconds">,
+  revision: Pick<AppCommandRevision, "deliverySeconds" | "reviewSeconds"> & {
+    lateWindowSeconds?: number;
+  },
   policy: Pick<
     DeploymentPolicy,
     "quoteLifetimeSeconds" | "resolutionGraceSeconds" | "maxHoldSeconds"
@@ -63,7 +69,8 @@ export function quoteDeadlines(
   const validUntil = now + policy.quoteLifetimeSeconds;
   const deliveryDeadline = validUntil + revision.deliverySeconds;
   const releaseNotBefore = deliveryDeadline + revision.reviewSeconds;
-  const resolveBy = releaseNotBefore + policy.resolutionGraceSeconds;
+  const resolveBy =
+    releaseNotBefore + (revision.lateWindowSeconds ?? 0) + policy.resolutionGraceSeconds;
   if (resolveBy - now > policy.maxHoldSeconds)
     throw new ServiceUnavailableError("HOLD_DURATION_EXCEEDED");
   return { validUntil, deliveryDeadline, releaseNotBefore, resolveBy };
@@ -75,7 +82,13 @@ export function buildQuoteDocument(input: QuoteInput): QuoteDocument {
   const { vault, threadId, product, commandId, revision, policy, now } = input;
   const version = { number: 1 };
   const { validUntil, deliveryDeadline, releaseNotBefore, resolveBy } = quoteDeadlines(
-    { deliverySeconds: input.deliverySeconds, reviewSeconds: revision.reviewSeconds },
+    {
+      deliverySeconds: input.deliverySeconds,
+      reviewSeconds: revision.reviewSeconds,
+      lateWindowSeconds: lateWindowSeconds(
+        readLatePolicy((revision.terms as { latePolicy?: unknown } | null)?.latePolicy),
+      ),
+    },
     policy,
     now,
   );
@@ -95,7 +108,7 @@ export function buildQuoteDocument(input: QuoteInput): QuoteDocument {
     ...(input.offer ? { offer: input.offer } : {}),
   };
   const termsSnapshot = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     productId: product.id,
     productVersion: version.number,
     commandId,

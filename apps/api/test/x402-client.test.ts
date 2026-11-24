@@ -30,7 +30,11 @@ const buyer = privateKeyToAccount(generatePrivateKey());
 const grantSigner = privateKeyToAccount(generatePrivateKey());
 const grant = { mode: "grant", grantId: `0x${"a".repeat(64)}`, grantEpoch: 1n } as const;
 
-function quote(resource: string, grossAmount = 500000n): QuoteDocument {
+function quote(
+  resource: string,
+  grossAmount = 500000n,
+  extraTerms: Record<string, unknown> = {},
+): QuoteDocument {
   const terms = {
     deliverySeconds: 60,
     reviewSeconds: 30,
@@ -39,6 +43,7 @@ function quote(resource: string, grossAmount = 500000n): QuoteDocument {
     sideEffects: "none",
     dataUse: "Only this request",
     verification: { minEvidence: "SIGN" },
+    ...extraTerms,
   };
   return buildQuoteDocument({
     vault,
@@ -111,6 +116,41 @@ describe("x402 client helper", () => {
     assert.throws(() => validateQuoteDocument(edited, vault, buyer.address), /QUOTE_INCONSISTENT/);
     for (const bad of [`${instant}?x=1`, `${instant}#a`, "https://u:p@api.payvoke.test/v1/x"])
       assert.throws(() => quote(bad));
+  });
+
+  it("extends a v4 quote's resolveBy by its signed late window", () => {
+    const plain = quote(instant);
+    assert.equal((plain.termsSnapshot as { schemaVersion: number }).schemaVersion, 4);
+    assert.equal(plain.resolveBy - plain.releaseNotBefore, 60);
+    const latePolicy = {
+      tiers: [
+        { withinSeconds: 60, refundBps: 0 },
+        { withinSeconds: 300, refundBps: 3000 },
+      ],
+      idleSeconds: 60,
+    };
+    const tiered = quote(instant, 500000n, { latePolicy });
+    // Expected 60s, accepted up to 300s later, then review and resolution grace.
+    assert.equal(tiered.resolveBy - tiered.releaseNotBefore, 300 + 60);
+    validateQuoteDocument(tiered, vault, buyer.address);
+    // A shorter window in the terms no longer matches the signed resolveBy.
+    const edited = structuredClone(tiered);
+    (
+      edited.termsSnapshot as { definition: { latePolicy: typeof latePolicy } }
+    ).definition.latePolicy.tiers.pop();
+    assert.throws(() => validateQuoteDocument(edited, vault, buyer.address), /QUOTE_INCONSISTENT/);
+    // Malformed tiers are refused outright.
+    const broken = structuredClone(tiered);
+    (
+      broken.termsSnapshot as { definition: { latePolicy: typeof latePolicy } }
+    ).definition.latePolicy.tiers.reverse();
+    assert.throws(() => validateQuoteDocument(broken, vault, buyer.address), /QUOTE_INCONSISTENT/);
+    // The whole hold, late window included, must fit the policy's maximum.
+    assert.throws(
+      () =>
+        quote(instant, 500000n, { latePolicy: { tiers: [{ withinSeconds: 400, refundBps: 0 }] } }),
+      /HOLD_DURATION_EXCEEDED/,
+    );
   });
 
   it("does the 402 round trip for a quote the caller holds and signs only that quote", async () => {

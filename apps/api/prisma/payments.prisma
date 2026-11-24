@@ -203,6 +203,9 @@ model ProviderRun {
   state           String @default("QUEUED")
   result          Json?
   acknowledgedAt  DateTime?
+  // The agent's latest report on this run. While a delivery is late, the
+  // signed late policy may require reports at least every idleSeconds.
+  lastReportAt    DateTime?
   updatedAt       DateTime @updatedAt
   invocation      Invocation @relation("InvocationRuns", fields: [invocationId], references: [id], onDelete: Restrict)
   activeFor       Invocation? @relation("ActiveRun")

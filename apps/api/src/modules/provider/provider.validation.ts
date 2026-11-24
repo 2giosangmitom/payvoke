@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_LATE_TIERS, MIN_IDLE_SECONDS } from "@payvoke/shared/x402";
 import { BadRequestError } from "../../errors";
 import { isInvalidTiers, parseInstantTiers, type InstantTier } from "../x402/pricing";
 import { minEvidenceLevels } from "#core/payments/evidence";
@@ -176,25 +177,51 @@ export const commandTerms = z
       .optional()
       .meta({ description: "Evidence floor that gates release. Defaults to `SIGN`." }),
     latePolicy: z
-      .object({
-        graceSeconds: z.number().int().positive().meta({
-          description:
-            "A delivery late by less than this is settled partly; it must be shorter than the deployment's resolution grace.",
-        }),
-        refundBps: z.number().int().min(0).max(10000).meta({
-          description: "Share of the price refunded for such a delivery, in basis points.",
-        }),
-      })
+      .union([
+        z
+          .object({
+            tiers: z
+              .array(
+                z.object({
+                  withinSeconds: z.number().int().positive().meta({
+                    description: "This tier covers a delivery late by less than this.",
+                  }),
+                  refundBps: z.number().int().min(0).max(10000).meta({
+                    description:
+                      "Share of the price refunded for such a delivery, in basis points.",
+                  }),
+                }),
+              )
+              .min(1)
+              .max(MAX_LATE_TIERS)
+              .meta({
+                description:
+                  "Ascending `withinSeconds`; `refundBps` never decreases. The last tier's `withinSeconds` is the latest a delivery is accepted after the deadline.",
+              }),
+            idleSeconds: z.number().int().min(MIN_IDLE_SECONDS).optional().meta({
+              description:
+                "While late, report progress at least this often or the job is refunded in full.",
+            }),
+          })
+          .strict(),
+        z
+          .object({
+            graceSeconds: z.number().int().positive(),
+            refundBps: z.number().int().min(0).max(10000),
+          })
+          .strict()
+          .meta({ description: "Older single-tier form: one tier of `graceSeconds`." }),
+      ])
       .optional()
       .meta({
         description:
-          "Optional. Without it any late delivery is refunded in full. With it, a slightly late delivery refunds `refundBps` and releases the rest after review.",
+          "Optional. Without it any late delivery is refunded in full. With it, the job may run past its deadline up to the last tier: a delivery in a tier refunds that tier's `refundBps` and releases the rest after review.",
       }),
   })
   .meta({
     id: "CommandTerms",
     description:
-      "Terms every quote of the command signs. Delivery, review, grace and quote lifetime together must fit the deployment's maximum hold.",
+      "Terms every quote of the command signs. Delivery, the late window, review, resolution grace and quote lifetime together must fit the deployment's maximum hold.",
   });
 export const commandDefinition = z
   .object({

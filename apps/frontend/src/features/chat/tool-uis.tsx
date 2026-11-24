@@ -13,7 +13,7 @@ import { ResultView } from "@/src/features/chat/result-view";
 import { SchemaForm, schemaFields } from "@/src/features/chat/schema-form";
 import { useThreadChat } from "@/src/features/chat/thread-runtime";
 import { ReputationLine } from "@/src/features/apps/agent-facts";
-import { formatDuration, formatLatePolicy } from "@/src/features/apps/format";
+import { formatDelivery, formatDuration, formatLatePolicy } from "@/src/features/apps/format";
 
 type ToolProps = ToolCallMessagePartProps<Record<string, unknown>, unknown>;
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -165,7 +165,7 @@ export function OfferTool({ toolCallId, args }: ToolProps) {
         amount={offer.grossAmount}
         summary={offer.summary}
         terms={[
-          { label: "Delivery", value: formatDuration(offer.deliverySeconds) },
+          { label: "Delivery", value: formatDelivery(offer.deliverySeconds, terms) },
           ...(terms
             ? [
                 { label: "Review", value: formatDuration(terms.reviewSeconds) },

@@ -1,3 +1,4 @@
+import { validLatePolicy } from "@payvoke/shared/x402";
 import { inputSchema } from "#core/runtime";
 import { minEvidenceLevels, type MinEvidence } from "#core/payments/evidence";
 
@@ -313,26 +314,11 @@ export type CommandTerms = {
   sideEffects: string;
   dataUse: string;
   verification: { minEvidence: MinEvidence };
-  // Optional: a delivery late by less than graceSeconds refunds refundBps of
-  // the price and releases the rest; anything later is refunded in full.
-  latePolicy?: { graceSeconds: number; refundBps: number };
+  // Optional late-delivery tiers; see @payvoke/shared/x402 late-policy.
+  latePolicy?:
+    | { tiers: { withinSeconds: number; refundBps: number }[]; idleSeconds?: number }
+    | { graceSeconds: number; refundBps: number };
 };
-
-function validLatePolicy(value: unknown) {
-  if (value === undefined) return true;
-  if (
-    !record(value) ||
-    !Object.keys(value).every((key) => ["graceSeconds", "refundBps"].includes(key))
-  )
-    return false;
-  return (
-    Number.isSafeInteger(value.graceSeconds) &&
-    (value.graceSeconds as number) >= 1 &&
-    Number.isSafeInteger(value.refundBps) &&
-    (value.refundBps as number) >= 0 &&
-    (value.refundBps as number) <= 10_000
-  );
-}
 
 export function validateTerms(value: unknown): value is Record<string, unknown> {
   if (!record(value)) return false;

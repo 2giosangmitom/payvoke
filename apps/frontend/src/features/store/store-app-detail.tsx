@@ -33,7 +33,12 @@ import {
 import { WalletAccess } from "@/src/features/auth/wallet-access";
 import { authClient } from "@/src/features/auth/auth-client";
 import { getStoreApp, getStars, starApp, unstarApp } from "@/src/features/apps/api";
-import { formatCommandPrice, formatLatePolicy, formatUsdc } from "@/src/features/apps/format";
+import {
+  formatCommandPrice,
+  formatDelivery,
+  formatLatePolicy,
+  formatUsdc,
+} from "@/src/features/apps/format";
 import { formatDuration } from "@/src/features/payments/payment-confirm";
 
 export function StoreAppDetail({ appId }: { appId: string }) {
@@ -201,7 +206,7 @@ export function StoreAppDetail({ appId }: { appId: string }) {
                   terms={
                     command.revision && [
                       formatCommandPrice(command.revision),
-                      `delivery ≤ ${formatDuration(command.revision.deliverySeconds)}`,
+                      `delivery ${formatDelivery(command.revision.deliverySeconds, command.revision.terms)}`,
                       `review ${formatDuration(command.revision.reviewSeconds)}`,
                       formatLatePolicy(command.revision.terms) ?? "late: full refund",
                     ]

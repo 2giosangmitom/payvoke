@@ -261,6 +261,7 @@ export class ProviderRunService {
         },
         data: {
           reportSequence: sequence,
+          lastReportAt: new Date(),
           state: runStateAfter(kind),
           ...(result ? { result: json(result) } : {}),
         },

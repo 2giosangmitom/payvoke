@@ -22,6 +22,7 @@ import {
   type Hex,
   type TypedDataDefinition,
 } from "viem";
+import { lateWindowSeconds, readLatePolicy } from "./late-policy";
 import type {
   AssetAmount,
   Network,
@@ -34,6 +35,8 @@ import type {
   SchemeNetworkServer,
   SupportedKind,
 } from "@x402/core/types";
+
+export * from "./late-policy";
 
 export const NETWORK = "eip155:43113" as const;
 export const ASSET = "0x5425890298aed601595a70AB815c96711a31Bc65" as const;
@@ -167,7 +170,10 @@ export function validResourceUrl(value: unknown): value is string {
 export function quoteResource(document: QuoteDocument): string | null {
   const terms = document.termsSnapshot;
   if (!terms || typeof terms !== "object" || Array.isArray(terms)) return null;
-  return terms.schemaVersion === 3 && typeof terms.resource === "string" ? terms.resource : null;
+  return (terms.schemaVersion === 3 || terms.schemaVersion === 4) &&
+    typeof terms.resource === "string"
+    ? terms.resource
+    : null;
 }
 
 // The resource a payment for this quote must name. A v3 quote must have been
@@ -201,6 +207,8 @@ export function validateQuoteDocument(document: QuoteDocument, vault: Address, b
     ...(input.schemaVersion === 2 ? ["offer"] : []),
   ]);
   // v2: paid at the deployment's /v1/invocations. v3: also names its resource.
+  // v4: resolveBy also covers the signed late-delivery window.
+  const hasResource = terms.schemaVersion === 3 || terms.schemaVersion === 4;
   keys(terms, [
     "schemaVersion",
     "productId",
@@ -208,7 +216,7 @@ export function validateQuoteDocument(document: QuoteDocument, vault: Address, b
     "commandId",
     "definition",
     "deliveryDeadline",
-    ...(terms.schemaVersion === 3 ? ["resource"] : []),
+    ...(hasResource ? ["resource"] : []),
   ]);
   keys(policy, [
     "schemaVersion",
@@ -251,13 +259,13 @@ export function validateQuoteDocument(document: QuoteDocument, vault: Address, b
   assert(q.releaseNotBefore < q.resolveBy);
   assert(Number.isSafeInteger(document.productVersion) && document.productVersion > 0);
   // TermsSnapshot v2 carries the evidence floor that gates release (M05); v3
-  // adds the payment resource.
+  // adds the payment resource; v4 extends resolveBy by the late window.
   assert(
     (input.schemaVersion === 1 || input.schemaVersion === 2) &&
-      (terms.schemaVersion === 2 || terms.schemaVersion === 3) &&
+      (terms.schemaVersion === 2 || terms.schemaVersion === 3 || terms.schemaVersion === 4) &&
       policy.schemaVersion === 1,
   );
-  if (terms.schemaVersion === 3) assert(validResourceUrl(terms.resource));
+  if (hasResource) assert(validResourceUrl(terms.resource));
   if (input.schemaVersion === 2) {
     const offer = object(input.offer);
     keys(offer, ["offerId", "summary", "conversation", "conversationHash"]);
@@ -317,7 +325,12 @@ export function validateQuoteDocument(document: QuoteDocument, vault: Address, b
       policy.resolutionGraceSeconds > 0 &&
       Number.isSafeInteger(policy.resolutionGraceSeconds),
   );
-  assert(q.resolveBy - q.releaseNotBefore === policy.resolutionGraceSeconds);
+  // From v4 a delivery may arrive as late as the last signed late tier, and
+  // its full review must still end before resolveBy.
+  const late = readLatePolicy(definition.latePolicy);
+  if (terms.schemaVersion === 4) assert(definition.latePolicy === undefined || late !== null);
+  const lateWindow = terms.schemaVersion === 4 ? lateWindowSeconds(late) : 0;
+  assert(q.resolveBy - q.releaseNotBefore === Number(policy.resolutionGraceSeconds) + lateWindow);
   assert(
     typeof policy.maxHoldSeconds === "number" &&
       Number.isSafeInteger(policy.maxHoldSeconds) &&

@@ -1,6 +1,6 @@
 import type { Cradle } from "../../container";
 import { Prisma, type App, type AppCommandRevision } from "#core/db";
-import { sameJson } from "@payvoke/shared/x402";
+import { lateWindowSeconds, readLatePolicy, sameJson } from "@payvoke/shared/x402";
 import { listingPressure } from "../presale/payment-pressure";
 import {
   BadRequestError,
@@ -45,18 +45,17 @@ export class ProviderCommandService {
     // An operator setup gap, not the builder's terms: say so instead of
     // blaming the command (see `bun run policy`).
     if (!policy) throw new ServiceUnavailableError("POLICY_NOT_CONFIGURED");
+    // The hold covers delivery, the signed late window, review and the
+    // resolution grace, the same sum quoteDeadlines signs as resolveBy.
+    const late = readLatePolicy((revision.terms as { latePolicy?: unknown }).latePolicy);
     if (
       revision.deliverySeconds +
+        lateWindowSeconds(late) +
         revision.reviewSeconds +
         policy.resolutionGraceSeconds +
         policy.quoteLifetimeSeconds >
       policy.maxHoldSeconds
     )
-      throw new BadRequestError("TERMS_EXCEED_POLICY");
-    // A slightly late delivery still needs its whole review before resolveBy,
-    // which leaves only the resolution grace for lateness.
-    const late = (revision.terms as { latePolicy?: { graceSeconds: number } }).latePolicy;
-    if (late && late.graceSeconds >= policy.resolutionGraceSeconds)
       throw new BadRequestError("TERMS_EXCEED_POLICY");
     // Payvoke sponsors hold and release gas, so offers never go below the
     // approved floor; a cap under it would leave no valid price at all.
