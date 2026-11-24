@@ -302,6 +302,17 @@ export const rules: Rule[] = [
     ],
   },
   {
+    id: "OC1",
+    area: "assistant safety",
+    requirement:
+      "One-click web payment reads the same Risk Check signals as autopay, for the buyer's own quote only",
+    evidence: [
+      backend(
+        "web one-click: the buyer reads the same Risk Check signals for their own quote only",
+      ),
+    ],
+  },
+  {
     id: "IN1",
     area: "escrow",
     requirement:

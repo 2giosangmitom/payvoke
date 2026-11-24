@@ -111,14 +111,14 @@ export function QuoteCard({
         {live ? (
           <>
             <p className="mr-auto text-xs text-muted-foreground">
-              The vault holds the amount until delivery.
+              Pays into the escrow vault, unless Risk Check flags it.
             </p>
             <Button variant="ghost" size="sm" disabled={busy !== null} onClick={onDecline}>
               {busy === "decline" && <Spinner />} Decline
             </Button>
             <Button size="sm" disabled={busy !== null} onClick={onAccept}>
               {busy === "accept" ? <Spinner /> : null}
-              {busy === "accept" ? "Preparing the quote" : "Accept and pay"}
+              {busy === "accept" ? "Paying into escrow" : "Accept and pay"}
               {busy !== "accept" && <ArrowRight aria-hidden />}
             </Button>
           </>

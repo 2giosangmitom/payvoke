@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatUnits, toHex, type Address } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -6,10 +6,12 @@ import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/src/components/ui/native-select";
 import { Spinner } from "@/src/components/ui/spinner";
+import { Switch } from "@/src/components/ui/switch";
 import { ErrorNotice, FormField } from "@/src/components/layout/page-kit";
 import { authClient } from "@/src/features/auth/auth-client";
 import { GrantList } from "@/src/features/keys/autopay-keys";
 import { listGrants, recordGrant } from "@/src/features/keys/grants";
+import { payOnAccept, setPayOnAccept } from "@/src/features/payments/one-click";
 import { usdc } from "@/src/features/wallet/api";
 import {
   browserKeyQuery,
@@ -182,6 +184,35 @@ export function EnableOneClick({
   );
 }
 
+// Whether Accept on an offer (and Hire on a fixed-price command) pays in the
+// same click. Stored in this browser, read after mount so the server render
+// and the first client render agree.
+function PayOnAcceptToggle() {
+  const id = useId();
+  const [on, setOn] = useState(true);
+  useEffect(() => setOn(payOnAccept()), []);
+  return (
+    <div className="flex items-start gap-3">
+      <Switch
+        id={id}
+        checked={on}
+        onCheckedChange={(checked) => {
+          setPayOnAccept(checked);
+          setOn(checked);
+        }}
+        className="mt-0.5"
+      />
+      <label htmlFor={id} className="grid gap-0.5">
+        <span className="text-sm">Pay as soon as I accept an offer</span>
+        <span className="text-xs leading-relaxed text-muted-foreground">
+          One click from this browser, or one signature in your wallet. Risk Check flags and your
+          limits still stop a payment for you to review. Off: you confirm each payment separately.
+        </span>
+      </label>
+    </div>
+  );
+}
+
 // The Wallet page's one-click pay: this browser's key, the other browsers'
 // ones, and setting it up here.
 export function OneClickSection({
@@ -201,6 +232,7 @@ export function OneClickSection({
   const browsers = (grants.data ?? []).filter((grant) => grant.kind === "browser");
   return (
     <div className="grid gap-4">
+      <PayOnAcceptToggle />
       {connected && !local.isLoading && !local.data && (
         <EnableOneClick vault={vault} buyer={connected} />
       )}

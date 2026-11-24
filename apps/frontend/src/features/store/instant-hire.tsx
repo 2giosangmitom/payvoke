@@ -19,6 +19,8 @@ import { SchemaForm } from "@/src/features/chat/schema-form";
 import { CodeBlock } from "@/src/features/keys/settings-row";
 import { orderInstant, type InstantOrder } from "@/src/features/payments/api";
 import { PaymentConfirm } from "@/src/features/payments/payment-confirm";
+import { payOnAccept } from "@/src/features/payments/one-click";
+import { useQuotePayer } from "@/src/features/payments/use-quote-payer";
 
 // "0.50 USDC", or "from 0.50 USDC" when bigger inputs cost more.
 export function instantPriceLabel(revision: CommandRevision) {
@@ -31,6 +33,18 @@ export function tiersLabel(revision: CommandRevision) {
   return (revision.instantTiers ?? [])
     .map((tier) => `${formatUsdc(tier.amount)} from ${formatBytes(tier.minInputBytes)}`)
     .join(", ");
+}
+
+// A fixed-price command pays when the buyer submits: the price was on the
+// button. A price set by input size is shown as a quote first, and so is any
+// quote that does not match the listed price.
+export function paysOnSubmit(revision: CommandRevision, quote: Pick<QuoteDocument, "grossAmount">) {
+  return (
+    !revision.instantTiers?.length &&
+    revision.instantGrossAmount !== null &&
+    revision.instantGrossAmount !== undefined &&
+    BigInt(quote.grossAmount) === BigInt(revision.instantGrossAmount)
+  );
 }
 
 // A placeholder per argument, typed like the option, for the curl example.
@@ -162,9 +176,16 @@ function HireDialog({
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const payer = useQuotePayer();
   const [ordered, setOrdered] = useState<{ quote: QuoteDocument; order: InstantOrder } | null>(
     null,
   );
+  const fixed = !revision.instantTiers?.length;
+  const oneStep = fixed && payOnAccept();
+  const paid = async (quote: QuoteDocument) => {
+    await queryClient.invalidateQueries({ queryKey: ["account"] });
+    await navigate({ to: "/console/chat/$threadId", params: { threadId: quote.sessionId } });
+  };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
@@ -173,33 +194,32 @@ function HireDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {ordered ? (
-          <PaymentConfirm
-            quote={ordered.quote}
-            order={ordered.order}
-            onPaid={async (quote) => {
-              await queryClient.invalidateQueries({ queryKey: ["account"] });
-              await navigate({
-                to: "/console/chat/$threadId",
-                params: { threadId: quote.sessionId },
-              });
-            }}
-          />
+          <PaymentConfirm quote={ordered.quote} order={ordered.order} onPaid={paid} />
         ) : (
           <>
             <p className="text-xs text-muted-foreground">
-              {revision.instantTiers?.length
-                ? `Price ${instantPriceLabel(revision)}, by input size (${tiersLabel(revision)}).`
-                : `Fixed price ${formatUsdc(revision.instantGrossAmount)}.`}{" "}
-              You see the quote before anything is signed.
+              {fixed
+                ? `Fixed price ${formatUsdc(revision.instantGrossAmount)}.`
+                : `Price ${instantPriceLabel(revision)}, by input size (${tiersLabel(revision)}).`}{" "}
+              {oneStep
+                ? "Hiring pays into the escrow vault at once, unless Risk Check flags it."
+                : "You see the quote before anything is signed."}
             </p>
             <SchemaForm
               schema={revision.inputSchema}
               uploadFile={uploadStagedFile}
-              submitLabel="Get quote"
-              submitIcon={<Zap />}
-              onSubmit={async (values) =>
-                setOrdered(await orderInstant({ appId, command, arguments: values }))
+              submitLabel={
+                oneStep ? `Hire and pay ${formatUsdc(revision.instantGrossAmount)}` : "Get quote"
               }
+              submitIcon={<Zap />}
+              onSubmit={async (values) => {
+                const next = await orderInstant({ appId, command, arguments: values });
+                if (oneStep && paysOnSubmit(revision, next.quote)) {
+                  const attempt = await payer.payOnAccepted(next.quote, next.order);
+                  if (attempt?.paid) return paid(next.quote);
+                }
+                setOrdered(next);
+              }}
               footer={
                 <Button type="button" variant="ghost" onClick={onClose}>
                   Cancel

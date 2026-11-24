@@ -1,5 +1,6 @@
 import type { QuoteDocument } from "@payvoke/shared/x402";
 import type { Cradle } from "../../container";
+import { NotFoundError } from "../../errors";
 import { paymentPressure } from "../presale/payment-pressure";
 import { holdOutcomes } from "../stats/hold-outcomes";
 import { NEW_AGENT_JOBS } from "../stats/reputation";
@@ -44,6 +45,20 @@ export class PaymentRiskService {
 
   constructor({ db }: Cradle) {
     this.db = db;
+  }
+
+  /**
+   * The same signals for the buyer who owns the quote, so the web app can
+   * hold back a one-click payment the way autopay would. Another buyer's
+   * quote reads as missing.
+   */
+  async assessForBuyer(buyerId: string, quoteId: string): Promise<RiskSignal[]> {
+    const owned = await this.db.quote.findFirst({
+      where: { id: quoteId, buyerId },
+      select: { id: true },
+    });
+    if (!owned) throw new NotFoundError("QUOTE_NOT_FOUND");
+    return this.assess(quoteId);
   }
 
   /** The risk signals of a quote, most severe first; empty when it may autopay. */

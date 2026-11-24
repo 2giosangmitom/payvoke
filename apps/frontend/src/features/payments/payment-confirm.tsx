@@ -1,15 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { CircleDollarSign, ShieldCheck, X, Zap } from "lucide-react";
-import {
-  useConnection,
-  usePublicClient,
-  useReadContract,
-  useSignTypedData,
-  useSwitchChain,
-} from "wagmi";
+import { useQuery } from "@tanstack/react-query";
+import { CircleDollarSign, ShieldAlert, ShieldCheck, X, Zap } from "lucide-react";
+import { useConnection, useReadContract } from "wagmi";
 import { avalancheFuji } from "wagmi/chains";
 import { erc20Abi, type Address } from "viem";
 import type { QuoteDocument } from "@payvoke/shared/x402";
@@ -17,21 +11,17 @@ import { Button } from "@/src/components/ui/button";
 import { Spinner } from "@/src/components/ui/spinner";
 import { ErrorNotice } from "@/src/components/layout/page-kit";
 import { formatDuration, formatLatePolicy, formatUsdc } from "@/src/features/apps/format";
+import { type InstantOrder } from "@/src/features/payments/api";
 import {
-  checkGrant,
-  checkWallet,
-  payFromWallet,
-  payWithGrant,
-  type InstantOrder,
-} from "@/src/features/payments/api";
+  heldKey,
+  quoteRisk,
+  quoteRiskKey,
+  riskReason,
+  type Held,
+} from "@/src/features/payments/one-click";
+import { useQuotePayer } from "@/src/features/payments/use-quote-payer";
 import { usdc } from "@/src/features/wallet/api";
-import {
-  browserKeyQuery,
-  forgetBrowserKey,
-  loadBrowserKey,
-  useBrowserKey,
-  type BrowserKey,
-} from "@/src/features/wallet/browser-key";
+import { loadBrowserKey, useBrowserKey } from "@/src/features/wallet/browser-key";
 import { EnableOneClick } from "@/src/features/wallet/one-click-pay";
 import { chainError } from "@/src/features/wallet/vault";
 import { explorerAddress } from "@/src/lib/explorer";
@@ -76,12 +66,23 @@ export function PaymentConfirm({
   const buyer = quote.protocolQuote.buyer as Address;
   const amount = BigInt(quote.grossAmount);
   const left = useSecondsLeft(quote.validUntil);
-  const queryClient = useQueryClient();
-  const { address, chainId } = useConnection();
-  const publicClient = usePublicClient({ chainId: avalancheFuji.id });
-  const { signTypedDataAsync } = useSignTypedData();
-  const { mutateAsync: switchChain } = useSwitchChain();
+  const { address } = useConnection();
+  const payer = useQuotePayer();
   const browserKey = useBrowserKey(vault, buyer);
+  // Why an accepted offer was not paid in the same click, if it was tried.
+  const held = useQuery({
+    queryKey: heldKey(quote.quoteId),
+    queryFn: () => null as Held | null,
+    staleTime: Infinity,
+  });
+  // The signals autopay would act on; shown so a one-click buyer sees them too.
+  const risk = useQuery({
+    queryKey: quoteRiskKey(quote.quoteId),
+    queryFn: () => quoteRisk(quote.quoteId),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const signals = risk.data ?? [];
   const wallet = useReadContract({
     chainId: avalancheFuji.id,
     address: quote.asset as Address,
@@ -120,39 +121,7 @@ export function PaymentConfirm({
     }
   }
 
-  // One click: this browser's grant key signs; no wallet prompt.
-  async function payWithKey(key: BrowserKey) {
-    if (!publicClient) throw new Error("Avalanche Fuji is not reachable.");
-    let epoch: bigint;
-    try {
-      ({ epoch } = await checkGrant(quote, key.grantId, buyer, key.signer, publicClient));
-    } catch (cause) {
-      // A revoked or expired key is no use; set up a new one.
-      if (cause instanceof Error && cause.message.startsWith("Grant is missing")) {
-        await forgetBrowserKey(vault, buyer);
-        await queryClient.invalidateQueries({ queryKey: browserKeyQuery(vault, buyer) });
-        throw new Error("This browser's one-click key was revoked or expired. Set it up again.");
-      }
-      throw cause;
-    }
-    await payWithGrant(
-      quote,
-      key.grantId,
-      epoch,
-      (args) => key.account.signTypedData(args),
-      key.signer,
-      order,
-    );
-  }
-
-  // The wallet signs a USDC authorization for this one quote.
-  async function payInWallet() {
-    if (!address || !publicClient) throw new Error("Connect your wallet on Avalanche Fuji.");
-    // A wallet signs typed data only for the chain it is on.
-    if (chainId !== avalancheFuji.id) await switchChain({ chainId: avalancheFuji.id });
-    await checkWallet(quote, buyer, publicClient);
-    await payFromWallet(quote, (args) => signTypedDataAsync(args), order);
-  }
+  const payInWallet = () => payer.payInWallet(quote, order);
 
   const walletButton = (
     <div className="grid gap-2">
@@ -199,7 +168,7 @@ export function PaymentConfirm({
         <Button
           disabled={busy || shortfall > 0n}
           className="justify-self-start"
-          onClick={() => void run(() => payWithKey(browserKey.data!))}
+          onClick={() => void run(() => payer.payWithKey(quote, browserKey.data!, order))}
         >
           {busy ? <Spinner /> : <Zap />} {busy ? "Paying…" : `Pay ${formatUsdc(quote.grossAmount)}`}
         </Button>
@@ -242,7 +211,7 @@ export function PaymentConfirm({
                 action={`Enable and pay ${formatUsdc(quote.grossAmount)}`}
                 onEnabled={async () => {
                   const key = await loadBrowserKey(vault, buyer);
-                  if (key) await run(() => payWithKey(key));
+                  if (key) await run(() => payer.payWithKey(quote, key, order));
                 }}
               />
             </div>
@@ -275,6 +244,24 @@ export function PaymentConfirm({
       {wallet.data === undefined ? "…" : `${usdc(wallet.data)} USDC`}
     </span>
   );
+  // Why this quote waits for a click: Risk Check signals, or what stopped
+  // paying in the same click as Accept (limits, balance, a declined wallet).
+  const reasons = signals.map((signal) => riskReason[signal]);
+  const review = !expired && (held.data || reasons.length > 0) && (
+    <div role="status" className="grid gap-1 border-l border-warning pl-3">
+      <p className="flex items-center gap-1.5 text-sm">
+        <ShieldAlert aria-hidden className="size-3.5 shrink-0 text-warning" />
+        {reasons.length
+          ? "Risk Check asks you to review this payment."
+          : `Not paid yet: ${held.data!.reason}`}
+      </p>
+      {reasons.map((reason) => (
+        <p key={reason} className="text-xs leading-relaxed text-muted-foreground">
+          {reason}
+        </p>
+      ))}
+    </div>
+  );
   const shortBy = shortfall > 0n && !expired && (
     <div className="grid gap-1 border-l border-warning pl-3">
       <p className="text-sm">
@@ -303,6 +290,7 @@ export function PaymentConfirm({
           <span>{countdown}</span>
           <span>Wallet {balance}</span>
         </p>
+        {review}
         {shortBy}
         {action}
         {error && <ErrorNotice className="my-0">{error}</ErrorNotice>}
@@ -356,6 +344,7 @@ export function PaymentConfirm({
         The escrow holds this amount before the agent gets your request and sends it back to your
         wallet if the job isn&apos;t delivered. In your wallet {balance}.
       </p>
+      {review}
       {shortBy}
       {action}
       {error && <ErrorNotice className="my-0">{error}</ErrorNotice>}

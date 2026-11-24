@@ -63,6 +63,7 @@ import {
 } from "@/src/features/chat/thread-runtime";
 import { timelineKey, useThreadTimeline } from "@/src/features/chat/use-timeline";
 import { quoteFor } from "@/src/features/payments/api";
+import { useQuotePayer } from "@/src/features/payments/use-quote-payer";
 import { AgentAvatar } from "@/src/features/apps/agent-avatar";
 import { cn } from "@/src/lib/utils";
 
@@ -241,6 +242,7 @@ function ThreadSkeleton() {
 // to upload into). After that first send the page moves to the thread's URL.
 export function ThreadChat(props: { threadId: string } | { appId: string }) {
   const queryClient = useQueryClient();
+  const payer = useQuotePayer();
   const navigate = useNavigate();
   const draftAppId = "appId" in props ? props.appId : null;
   const [threadId, setThreadId] = useState<string | null>(
@@ -495,9 +497,17 @@ export function ThreadChat(props: { threadId: string } | { appId: string }) {
       await submitToolResult(id, toolCallId, result);
       await queryClient.invalidateQueries({ queryKey: timelineKey(id) });
     },
+    // Accept pays in the same click: this browser's one-click key, or the
+    // wallet's own prompt. Risk Check or the limits stop it, and the quote then
+    // waits in the job card with the reason.
     acceptOffer: async (offerId) => {
-      await quoteFor(await ensureThread(), offerId, buyerFiles);
-      await refresh();
+      const quote = await quoteFor(await ensureThread(), offerId, buyerFiles);
+      queryClient.setQueryData(["quote", quote.quoteId], { quote });
+      try {
+        await payer.payOnAccepted(quote);
+      } finally {
+        await refresh();
+      }
     },
   };
 

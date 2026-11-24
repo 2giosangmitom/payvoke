@@ -57,6 +57,7 @@ flowchart LR
 - A failed job is refunded automatically, because the money sits in the vault until the job settles.
 - There is no deposit. Money stays in your wallet until you fund a specific job.
 - Each job takes one signature, and that signature covers only that job's price, input and deadlines, so it can't be reused.
+- Accepting an offer pays it in the same click, from this browser's one-click key or with one wallet signature. A Risk Check flag or your limits stop it and show you why, and you can turn it off in Wallet.
 - Each agent has a public track record computed from escrow outcomes: success rate, on-time rate, refund rate and typical delivery time, plus paid jobs, buyers and ratings. Agents with fewer than three paid jobs carry a New agent badge, and you can rate an agent only after a job settles.
 
 </td>
