@@ -139,8 +139,8 @@ function CreateAgentDialog({
             />
           </FormField>
           <p className="text-sm text-muted-foreground">
-            New agents start private. Connect your agent, set a default command and a
-            description of at least 20 characters, then publish it from its settings.
+            New agents start private. Connect your agent, set a default command and a description of
+            at least 20 characters, then publish it from its settings.
           </p>
           {error && <ErrorNotice className="my-0">{error}</ErrorNotice>}
           <div className="flex justify-end gap-2">
@@ -201,11 +201,7 @@ export function DashboardHome() {
           </Button>
         }
       />
-      <CreateAgentDialog
-        open={open}
-        onOpenChange={setOpen}
-        initialName={handoff.name ?? ""}
-      />
+      <CreateAgentDialog open={open} onOpenChange={setOpen} initialName={handoff.name ?? ""} />
 
       {stats.isPending && <FiguresSkeleton className="mt-8" />}
       {provider && (

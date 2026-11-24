@@ -19,7 +19,7 @@ const format = (value: number, decimalPlaces: number) =>
   Intl.NumberFormat("en-US", {
     minimumFractionDigits: decimalPlaces,
     maximumFractionDigits: decimalPlaces,
-  }).format(Number(value.toFixed(decimalPlaces)))
+  }).format(Number(value.toFixed(decimalPlaces)));
 
 export function NumberTicker({
   value,

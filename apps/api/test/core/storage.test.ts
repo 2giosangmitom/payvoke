@@ -50,7 +50,11 @@ it("keeps an endpoint path prefix such as Supabase's /storage/v1/s3", async () =
   assert.equal(path.url("a b").href, `${supabase}/files/a%20b`);
   const hosted = new S3Signer({ ...options, endpoint: supabase, forcePathStyle: false });
   assert.equal(hosted.url("k").href, "https://files.ref.storage.supabase.co/storage/v1/s3/k");
-  const plain = new S3Signer({ ...options, endpoint: "https://s3.example.com", forcePathStyle: true });
+  const plain = new S3Signer({
+    ...options,
+    endpoint: "https://s3.example.com",
+    forcePathStyle: true,
+  });
   assert.equal(plain.url("k").href, "https://s3.example.com/files/k");
 });
 

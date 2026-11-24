@@ -5,12 +5,7 @@ import {
   generateSystemPrompt,
   type ParseResult,
 } from "@openuidev/lang-core";
-import {
-  OPENUI_ROOT,
-  componentList,
-  promptExamples,
-  promptRules,
-} from "@payvoke/shared/openui";
+import { OPENUI_ROOT, componentList, promptExamples, promptRules } from "@payvoke/shared/openui";
 
 // The host library has no renderers; it only supplies the JSON Schema the
 // parser validates provider programs against.

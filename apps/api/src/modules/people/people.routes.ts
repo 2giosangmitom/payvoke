@@ -27,7 +27,8 @@ export const peopleRoutes = new Hono<AppEnv>()
       bio: "INVALID_BIO",
     }),
     requireAccount,
-    async (c) => c.json(await c.var.cradle.profileService.update(c.var.account, c.req.valid("json"))),
+    async (c) =>
+      c.json(await c.var.cradle.profileService.update(c.var.account, c.req.valid("json"))),
   )
   // The raw image bytes are the body; the Content-Type names the format.
   .put(
