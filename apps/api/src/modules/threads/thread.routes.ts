@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { channels } from "#core/queue";
 import type { AppEnv } from "../../http/context";
-import { maxBody } from "../../http/limits";
+import { maxBody, rateLimit } from "../../http/limits";
 import { eventStream } from "../../http/sse";
 import { validate } from "../../http/validate";
 import { requireAccount } from "../auth/guard";
@@ -16,6 +16,8 @@ const TIMELINE_INTERVAL_MS = 250;
 export const threadRoutes = new Hono<AppEnv>()
   .post(
     "/v1/threads",
+    // Each thread is a row and an agent wake-up; opening them is not free.
+    rateLimit("threads", 30),
     maxBody(4096),
     validate("json", newThreadBody, "INVALID_THREAD"),
     requireAccount,

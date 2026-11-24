@@ -67,6 +67,7 @@ export const presaleRoutes = new Hono<AppEnv>()
   // Provider worker: app key auth, never a browser session.
   .post(
     `${provider}/messages`,
+    rateLimit("provider-messages", 120),
     maxBody(32768),
     validate("json", providerMessageBody, "INVALID_MESSAGE"),
     builderRoute({
@@ -149,6 +150,7 @@ export const presaleRoutes = new Hono<AppEnv>()
   )
   .post(
     `${provider}/offers`,
+    rateLimit("offers", 60),
     maxBody(65536),
     validate("json", offerBody, "INVALID_OFFER"),
     builderRoute({

@@ -1,3 +1,4 @@
+import type { Address } from "viem";
 import { generateMatches, jobMatcher } from "./agents";
 import { MatchError, runMatch } from "./match";
 import type { Commands } from "./chat";
@@ -16,7 +17,12 @@ const subhire = subhireSettings(config);
 let reviewer: Reviewer | null = null;
 function cvReviewer() {
   if (subhire && !reviewer)
-    reviewer = createReviewer(config.PAYVOKE_API_URL, subhire.key, config.PAYVOKE_WEB_ORIGIN);
+    reviewer = createReviewer(
+      config.PAYVOKE_API_URL,
+      subhire.key,
+      config.PAYVOKE_WEB_ORIGIN,
+      config.PAYVOKE_VAULT as Address | undefined,
+    );
   return reviewer;
 }
 

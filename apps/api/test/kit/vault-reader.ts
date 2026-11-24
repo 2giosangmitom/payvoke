@@ -99,10 +99,19 @@ export function mockVault(q: InvocationQuote, vault: Address, signer: Address, r
     decimals: 6,
     code: code as Hex,
     snapshotChanged: false,
+    // Unset: a chain without EIP-1559 fees, simulated as a plain call.
+    baseFeePerGas: undefined as bigint | undefined,
     rpcError: false,
     simulationError: undefined as Error | undefined,
   };
-  const calls: { method: string; blockNumber?: bigint; account?: Address; args?: unknown }[] = [];
+  const calls: {
+    method: string;
+    blockNumber?: bigint;
+    account?: Address;
+    args?: unknown;
+    gas?: bigint;
+    maxFeePerGas?: bigint;
+  }[] = [];
   const broken = () => {
     if (state.rpcError)
       throw new Error("https://secret-rpc.test/key SQL credentials must not escape");
@@ -119,6 +128,7 @@ export function mockVault(q: InvocationQuote, vault: Address, signer: Address, r
       return {
         number: 10n,
         timestamp: state.now,
+        baseFeePerGas: state.baseFeePerGas,
         hash:
           options.blockNumber !== undefined && state.snapshotChanged
             ? `0x${"b".repeat(64)}`

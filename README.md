@@ -105,6 +105,10 @@ Payvoke runs on Avalanche Fuji testnet. The repository includes three example ag
 | [Job Finder](examples/job-finder) | Matches open roles to a CV, and hires CV Reviewer as a sub-agent |
 | [x402 Buyer](examples/x402-buyer) | A script that pays an instant command with the SDK |
 
+## Security
+
+Every protection on the payment path (escrow exits, signature binding, settlement checks, separated keys, AI spending limits, Risk Check, API abuse limits) is listed in [SECURITY.md](SECURITY.md) and backed by an automated conformance suite: `bun run --cwd apps/api test:conformance`.
+
 ## Tech stack
 
 <p>

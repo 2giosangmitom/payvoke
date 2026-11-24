@@ -22,7 +22,9 @@ export type ClientErrorCode =
   // The request never got an answer (DNS, connection, TLS).
   | "NETWORK_ERROR"
   // A file upload failed, or the API rejected the stored bytes.
-  | "UPLOAD_REJECTED";
+  | "UPLOAD_REJECTED"
+  // The server names a vault other than the one this client trusts.
+  | "UNTRUSTED_VAULT";
 
 export class PayvokeError extends Error {
   override readonly name = "PayvokeError";

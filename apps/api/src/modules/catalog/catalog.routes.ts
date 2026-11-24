@@ -59,9 +59,7 @@ export const catalogRoutes = new Hono<AppEnv>()
   })
   .get("/v1/apps/:appId/ratings", async (c) => {
     const account = await viewer(c);
-    return c.json(
-      await c.var.cradle.ratingService.list(c.req.param("appId"), account?.id ?? null),
-    );
+    return c.json(await c.var.cradle.ratingService.list(c.req.param("appId"), account?.id ?? null));
   })
   .put(
     "/v1/apps/:appId/rating",
@@ -84,9 +82,9 @@ export const catalogRoutes = new Hono<AppEnv>()
   .get("/v1/stars", requireAccount, async (c) =>
     c.json(await c.var.cradle.catalogService.stars(c.var.account.id)),
   )
-  .put("/v1/apps/:appId/star", requireAccount, async (c) =>
+  .put("/v1/apps/:appId/star", rateLimit("stars", 60), requireAccount, async (c) =>
     c.json(await c.var.cradle.catalogService.star(c.var.account.id, c.req.param("appId"))),
   )
-  .delete("/v1/apps/:appId/star", requireAccount, async (c) =>
+  .delete("/v1/apps/:appId/star", rateLimit("stars", 60), requireAccount, async (c) =>
     c.json(await c.var.cradle.catalogService.unstar(c.var.account.id, c.req.param("appId"))),
   );

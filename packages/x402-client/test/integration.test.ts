@@ -102,6 +102,7 @@ test("hires an instant command end to end through the real API", async () => {
   // The provider: signs in with the same SDK, then uses its session for Studio.
   const providerWallet = privateKeyToAccount(generatePrivateKey());
   const provider = createPayvoke({
+    vault,
     baseUrl: api,
     webOrigin: origin,
     account: providerWallet,
@@ -154,6 +155,7 @@ test("hires an instant command end to end through the real API", async () => {
 
   // The buyer: a fresh wallet, SIWE through the SDK.
   const buyer = createPayvoke({
+    vault,
     baseUrl: api,
     webOrigin: origin,
     account: privateKeyToAccount(generatePrivateKey()),
@@ -294,6 +296,7 @@ test("uploads a file, prices it by tier and learns of delivery from the event st
   app = createApp(config, db, undefined, storage);
 
   const provider = createPayvoke({
+    vault,
     baseUrl: api,
     webOrigin: origin,
     account: privateKeyToAccount(generatePrivateKey()),
@@ -346,6 +349,7 @@ test("uploads a file, prices it by tier and learns of delivery from the event st
   // wake the loop after the hold, so finishing proves the stream works.
   const never = 60_000;
   const buyer = createPayvoke({
+    vault,
     baseUrl: api,
     webOrigin: origin,
     account: privateKeyToAccount(generatePrivateKey()),

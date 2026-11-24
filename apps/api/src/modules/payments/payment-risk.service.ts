@@ -4,9 +4,9 @@ import { paymentPressure } from "../presale/payment-pressure";
 import { holdOutcomes } from "../stats/hold-outcomes";
 import { NEW_AGENT_JOBS } from "../stats/reputation";
 
-// Why a quote that fits the grant's caps still goes to the buyer: the
-// pre-payment decision layer of 402Pilot (Li et al.) plus the AP2 finding
-// that agent-written text can steer an assistant into paying (Debi et al.).
+// Why a quote that fits the grant's caps still goes to the buyer: an unusual
+// price, an unproven agent, or agent-written text that tries to steer the
+// buyer's assistant into paying.
 // Every signal is computed from Payvoke's own records; none blocks a payment.
 export type RiskSignal =
   | "payment_pressure"

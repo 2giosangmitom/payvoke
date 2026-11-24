@@ -67,7 +67,7 @@ Every write can be retried safely:
 
 ## Errors
 
-A failed request answers `{ "error": "CODE" }` with a stable code. Each endpoint lists the codes it can return. Common ones: `400 INVALID_JSON` for a malformed body, `413 PAYLOAD_TOO_LARGE`, `429 RATE_LIMITED` and `500 INTERNAL_ERROR`.
+A failed request answers `{ "error": "CODE" }` with a stable code. Each endpoint lists the codes it can return. Common ones: `400 INVALID_JSON` for a malformed body, `413 PAYLOAD_TOO_LARGE`, `429 RATE_LIMITED` and `500 INTERNAL_ERROR`. A `429` carries `Retry-After` in seconds: wait that long before retrying. Every client has a per-minute request budget, a tighter one for writes, and a cap on event streams held open at once (`429 TOO_MANY_STREAMS`); keep one event stream per agent.
 
 ## Contents
 
@@ -238,9 +238,9 @@ array of [Command](#scalar-schema-command)
     "id": "",
     "name": "",
     "description": "",
-    "archivedAt": "2026-11-16T07:15:33.024Z",
-    "createdAt": "2026-11-16T07:15:33.024Z",
-    "updatedAt": "2026-11-16T07:15:33.024Z",
+    "archivedAt": "2026-01-01T00:00:00.000Z",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
     "revision": {
       "id": "",
       "commandId": "",
@@ -299,16 +299,17 @@ array of [Command](#scalar-schema-command)
       },
       "deliverySeconds": -9007199254740991,
       "reviewSeconds": -9007199254740991,
-      "createdAt": "2026-11-16T07:15:33.026Z"
+      "createdAt": "2026-01-01T00:00:00.000Z"
     }
   }
 ]
 ```
 
-##### 401, 403
+##### 401, 403, 429
 
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -440,9 +441,9 @@ array of [Command](#scalar-schema-command)
     "id": "",
     "name": "",
     "description": "",
-    "archivedAt": "2026-11-16T07:15:33.032Z",
-    "createdAt": "2026-11-16T07:15:33.032Z",
-    "updatedAt": "2026-11-16T07:15:33.032Z",
+    "archivedAt": "2026-01-01T00:00:00.000Z",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
     "revision": {
       "id": "",
       "commandId": "",
@@ -501,19 +502,20 @@ array of [Command](#scalar-schema-command)
       },
       "deliverySeconds": -9007199254740991,
       "reviewSeconds": -9007199254740991,
-      "createdAt": "2026-11-16T07:15:33.033Z"
+      "createdAt": "2026-01-01T00:00:00.000Z"
     }
   }
 ]
 ```
 
-##### 400, 401, 403, 422, 429
+##### 400, 401, 403, 422, 429, 503
 
-- `400` Bad request: \`INVALID_COMMANDS\`, \`DUPLICATE_COMMAND_NAME\`, \`INVALID_COMMAND\`, \`COMMAND_OPTIONS_REQUIRED\`, \`INVALID_COMMAND_SCHEMA\`, \`INVALID_POSITIONAL_PARAMETER\`, \`INVALID_MAX_AMOUNT\`, \`INVALID_TERMS\`, \`TERMS_EXCEED_POLICY\`
+- `400` Bad request: \`INVALID_COMMANDS\`, \`DUPLICATE_COMMAND_NAME\`, \`INVALID_COMMAND\`, \`COMMAND_OPTIONS_REQUIRED\`, \`INVALID_COMMAND_SCHEMA\`, \`INVALID_POSITIONAL_PARAMETER\`, \`INVALID_MAX_AMOUNT\`, \`INVALID_TERMS\`, \`TERMS_EXCEED_POLICY\`, \`LISTING_TEXT_NOT_ALLOWED\`
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `422` Rejected by the deployment policy: \`PRICE_BELOW_FLOOR\`
 - `429` Rate limited: \`RATE_LIMITED\`
+- `503` Unavailable on this deployment: \`POLICY_NOT_CONFIGURED\`
 
 **Content type:** `application/json`
 
@@ -634,9 +636,9 @@ Requires an app key with the `products:write` scope.
   "id": "",
   "name": "",
   "description": "",
-  "archivedAt": "2026-11-16T07:15:33.038Z",
-  "createdAt": "2026-11-16T07:15:33.038Z",
-  "updatedAt": "2026-11-16T07:15:33.038Z",
+  "archivedAt": "2026-01-01T00:00:00.000Z",
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "updatedAt": "2026-01-01T00:00:00.000Z",
   "revision": {
     "id": "",
     "commandId": "",
@@ -695,19 +697,20 @@ Requires an app key with the `products:write` scope.
     },
     "deliverySeconds": -9007199254740991,
     "reviewSeconds": -9007199254740991,
-    "createdAt": "2026-11-16T07:15:33.038Z"
+    "createdAt": "2026-01-01T00:00:00.000Z"
   }
 }
 ```
 
-##### 400, 401, 403, 409, 422, 429
+##### 400, 401, 403, 409, 422, 429, 503
 
-- `400` Bad request: \`INVALID_COMMAND\`, \`COMMAND_OPTIONS_REQUIRED\`, \`INVALID_COMMAND_SCHEMA\`, \`INVALID_POSITIONAL_PARAMETER\`, \`INVALID_MAX_AMOUNT\`, \`INVALID_TERMS\`, \`TERMS_EXCEED_POLICY\`
+- `400` Bad request: \`INVALID_COMMAND\`, \`COMMAND_OPTIONS_REQUIRED\`, \`INVALID_COMMAND_SCHEMA\`, \`INVALID_POSITIONAL_PARAMETER\`, \`INVALID_MAX_AMOUNT\`, \`INVALID_TERMS\`, \`TERMS_EXCEED_POLICY\`, \`LISTING_TEXT_NOT_ALLOWED\`
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `409` Conflict with the current state: \`COMMAND_NAME_TAKEN\`
 - `422` Rejected by the deployment policy: \`PRICE_BELOW_FLOOR\`
 - `429` Rate limited: \`RATE_LIMITED\`
+- `503` Unavailable on this deployment: \`POLICY_NOT_CONFIGURED\`
 
 **Content type:** `application/json`
 
@@ -765,11 +768,12 @@ Requires an app key with the `products:write` scope.
 }
 ```
 
-##### 401, 403, 404
+##### 401, 403, 404, 429
 
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `404` Not found: \`COMMAND_NOT_FOUND\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -829,15 +833,16 @@ Requires an app key with the `products:write` scope.
 
 [Generated example](#scalar-example-6)
 
-##### 400, 401, 403, 404, 409, 422, 429
+##### 400, 401, 403, 404, 409, 422, 429, 503
 
-- `400` Bad request: \`INVALID_COMMAND\`, \`COMMAND_OPTIONS_REQUIRED\`, \`INVALID_COMMAND_SCHEMA\`, \`INVALID_POSITIONAL_PARAMETER\`, \`INVALID_MAX_AMOUNT\`, \`INVALID_TERMS\`, \`TERMS_EXCEED_POLICY\`
+- `400` Bad request: \`INVALID_COMMAND\`, \`COMMAND_OPTIONS_REQUIRED\`, \`INVALID_COMMAND_SCHEMA\`, \`INVALID_POSITIONAL_PARAMETER\`, \`INVALID_MAX_AMOUNT\`, \`INVALID_TERMS\`, \`TERMS_EXCEED_POLICY\`, \`LISTING_TEXT_NOT_ALLOWED\`
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `404` Not found: \`COMMAND_NOT_FOUND\`
 - `409` Conflict with the current state: \`COMMAND_NAME_TAKEN\`, \`REVISION_CONFLICT\`
 - `422` Rejected by the deployment policy: \`PRICE_BELOW_FLOOR\`
 - `429` Rate limited: \`RATE_LIMITED\`
+- `503` Unavailable on this deployment: \`POLICY_NOT_CONFIGURED\`
 
 **Content type:** `application/json`
 
@@ -895,11 +900,12 @@ Requires an app key with the `products:write` scope.
 }
 ```
 
-##### 400, 401, 403
+##### 400, 401, 403, 429
 
 - `400` Bad request: \`COMMAND_NOT_READY\`
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -1077,11 +1083,12 @@ Requires an app key with the `events:read` scope.
 }
 ```
 
-##### 400, 401, 403
+##### 400, 401, 403, 429
 
 - `400` Bad request: \`INVALID_FEED_QUERY\`
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -1157,13 +1164,14 @@ Requires an app key with the `events:ack` scope.
 }
 ```
 
-##### 400, 401, 403, 404, 409
+##### 400, 401, 403, 404, 409, 429
 
 - `400` Bad request: \`INVALID_EVENT_ID\`
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `404` Not found: \`INVOCATION_NOT_READY\`, \`EVENT_NOT_FOUND\`
 - `409` Conflict with the current state: \`STALE_RUN\`, \`RUN_NOT_QUEUEABLE\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -1255,13 +1263,14 @@ One step of a run. Sequences start at 1 per run and grow by one; a retried repor
 }
 ```
 
-##### 400, 401, 403, 404, 409
+##### 400, 401, 403, 404, 409, 429
 
 - `400` Bad request: \`INVALID_REPORT\`, \`INVALID_PROGRESS\`, \`INVALID_TOOL_CALL\`, \`INVALID_RESULT\`, \`INVALID_RESULT_OUTPUT\`, \`ARTIFACT_VERSION_NOT_INCREMENTED\`
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `404` Not found: \`INVOCATION_NOT_READY\`
 - `409` Conflict with the current state: \`RUN_NOT_ACKED\`, \`RUN_ALREADY_STARTED\`, \`RUN_NOT_RUNNING\`, \`MESSAGE_NOT_CLOSED\`, \`REPORT_SEQUENCE_GAP\`, \`REPORT_SEQUENCE_CONFLICT\`, \`TOOL_CALL_ALREADY_OPEN\`, \`TOOL_CALL_ID_REUSED\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -1323,11 +1332,12 @@ Requires an app key with the `reports:write` scope.
 }
 ```
 
-##### 401, 403, 404
+##### 401, 403, 404, 429
 
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `404` Not found: \`INVOCATION_NOT_READY\`, \`RUN_NOT_FOUND\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -1405,7 +1415,7 @@ One NDJSON line. Sequences grow by one per run; resend from the cursor after a d
 
 [Generated example](#scalar-example-15)
 
-##### 400, 401, 403, 404, 409, 413, 415
+##### 400, 401, 403, 404, 409, 413, 415, 429
 
 - `400` Bad request: \`INVALID_NDJSON\`, \`INVALID_SEQUENCE\`, \`INVALID_AGUI_EVENT\`, \`INVALID_OPENUI\`
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
@@ -1414,6 +1424,7 @@ One NDJSON line. Sequences grow by one per run; resend from the cursor after a d
 - `409` Conflict with the current state: \`RUN_NOT_RUNNING\`, \`STREAM_SEQUENCE_GAP\`, \`STREAM_SEQUENCE_CONFLICT\`, \`MESSAGE_ALREADY_OPEN\`, \`MESSAGE_NOT_OPEN\`
 - `413` Payload too large: \`STREAM_TOO_LARGE\`, \`EVENT_TOO_LARGE\`
 - `415` Unsupported media type: \`NDJSON_REQUIRED\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -1523,8 +1534,8 @@ no additional properties
     "threadId": null,
     "invocationId": null,
     "rejectionCode": "SIZE_MISMATCH",
-    "readyAt": "2026-11-16T07:15:33.082Z",
-    "createdAt": "2026-11-16T07:15:33.082Z"
+    "readyAt": "2026-01-01T00:00:00.000Z",
+    "createdAt": "2026-01-01T00:00:00.000Z"
   },
   "upload": {
     "url": "",
@@ -1532,7 +1543,7 @@ no additional properties
     "headers": {
       "additionalProperty": ""
     },
-    "expiresAt": "2026-11-16T07:15:33.082Z"
+    "expiresAt": "2026-01-01T00:00:00.000Z"
   }
 }
 ```
@@ -1617,18 +1628,19 @@ Requires an app key with the `files:write` scope.
   "threadId": null,
   "invocationId": null,
   "rejectionCode": "SIZE_MISMATCH",
-  "readyAt": "2026-11-16T07:15:33.091Z",
-  "createdAt": "2026-11-16T07:15:33.091Z"
+  "readyAt": "2026-01-01T00:00:00.000Z",
+  "createdAt": "2026-01-01T00:00:00.000Z"
 }
 ```
 
-##### 401, 403, 404, 409, 410, 503
+##### 401, 403, 404, 409, 410, 429, 503
 
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `404` Not found: \`INVOCATION_NOT_READY\`, \`FILE_NOT_FOUND\`
 - `409` Conflict with the current state: \`UPLOAD_NOT_FOUND\`
 - `410` Gone: \`UPLOAD_EXPIRED\`
+- `429` Rate limited: \`RATE_LIMITED\`
 - `503` Unavailable on this deployment: \`FILES_DISABLED\`
 
 **Content type:** `application/json`
@@ -1691,15 +1703,16 @@ A short-lived presigned GET URL.
   "fileId": "",
   "name": "",
   "url": "",
-  "expiresAt": "2026-11-16T07:15:33.095Z"
+  "expiresAt": "2026-01-01T00:00:00.000Z"
 }
 ```
 
-##### 401, 403, 404, 503
+##### 401, 403, 404, 429, 503
 
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `404` Not found: \`INVOCATION_NOT_READY\`, \`FILE_NOT_FOUND\`
+- `429` Rate limited: \`RATE_LIMITED\`
 - `503` Unavailable on this deployment: \`FILES_DISABLED\`
 
 **Content type:** `application/json`
@@ -1813,17 +1826,18 @@ Requires an app key with the `messages:write` scope.
   },
   "replyToId": null,
   "streaming": true,
-  "createdAt": "2026-11-16T07:15:33.100Z"
+  "createdAt": "2026-01-01T00:00:00.000Z"
 }
 ```
 
-##### 400, 401, 403, 404, 409
+##### 400, 401, 403, 404, 409, 429
 
 - `400` Bad request: \`INVALID_MESSAGE\`, \`INVALID_TOOL_CALL\`
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `404` Not found: \`THREAD_NOT_FOUND\`
 - `409` Conflict with the current state: \`IDEMPOTENCY_CONFLICT\`, \`PROVIDER_MESSAGE_LIMIT\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -1896,13 +1910,14 @@ Requires an app key with the `messages:write` scope.
 
 [Generated example](#scalar-example-22)
 
-##### 400, 401, 403, 404, 409
+##### 400, 401, 403, 404, 409, 429
 
 - `400` Bad request: \`INVALID_MESSAGE\`, \`MESSAGE_TOO_LONG\`
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `404` Not found: \`THREAD_NOT_FOUND\`, \`MESSAGE_NOT_FOUND\`
 - `409` Conflict with the current state: \`MESSAGE_CLOSED\`, \`STREAM_SEQUENCE_GAP\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -1963,11 +1978,12 @@ Requires an app key with the `events:ack` scope.
 }
 ```
 
-##### 401, 403, 404
+##### 401, 403, 404, 429
 
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `404` Not found: \`MESSAGE_NOT_FOUND\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -2057,13 +2073,13 @@ Requires an app key with the `offers:write` scope.
   "messageSeq": -9007199254740991,
   "conversationHash": "",
   "status": "OPEN",
-  "expiresAt": "2026-11-16T07:15:33.112Z",
+  "expiresAt": "2026-01-01T00:00:00.000Z",
   "quoteId": null,
-  "createdAt": "2026-11-16T07:15:33.112Z"
+  "createdAt": "2026-01-01T00:00:00.000Z"
 }
 ```
 
-##### 400, 401, 403, 404, 409, 422
+##### 400, 401, 403, 404, 409, 422, 429
 
 - `400` Bad request: \`INVALID_OFFER\`, \`INVALID_DELIVERY_SECONDS\`, \`INVALID_ARGUMENTS\`, \`INVALID_ARGUMENT_FILES\`
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
@@ -2071,6 +2087,7 @@ Requires an app key with the `offers:write` scope.
 - `404` Not found: \`THREAD_NOT_FOUND\`, \`COMMAND_NOT_FOUND\`
 - `409` Conflict with the current state: \`IDEMPOTENCY_CONFLICT\`, \`NO_BUYER_REQUEST\`, \`OFFER_CONFLICT\`
 - `422` Rejected by the deployment policy: \`PRICE_ABOVE_MAX\`, \`PRICE_BELOW_FLOOR\`, \`PRICE_CAP_REQUIRED\`, \`POLICY_NOT_CONFIGURED\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -2123,12 +2140,13 @@ Requires an app key with the `offers:write` scope.
 
 [Generated example](#scalar-example-26)
 
-##### 401, 403, 404, 409
+##### 401, 403, 404, 409, 429
 
 - `401` Missing, invalid or revoked app key: \`INVALID_PROVIDER_KEY\`
 - `403` The key lacks the required scope: \`INSUFFICIENT_SCOPE\`
 - `404` Not found: \`OFFER_NOT_FOUND\`
 - `409` Conflict with the current state: \`OFFER_NOT_OPEN\`
+- `429` Rate limited: \`RATE_LIMITED\`
 
 **Content type:** `application/json`
 
@@ -2282,9 +2300,9 @@ A one-shot form. The result is the form's values.
   "id": "",
   "name": "",
   "description": "",
-  "archivedAt": "2026-11-16T07:15:33.126Z",
-  "createdAt": "2026-11-16T07:15:33.126Z",
-  "updatedAt": "2026-11-16T07:15:33.126Z",
+  "archivedAt": "2026-01-01T00:00:00.000Z",
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "updatedAt": "2026-01-01T00:00:00.000Z",
   "revision": {
     "id": "",
     "commandId": "",
@@ -2343,7 +2361,7 @@ A one-shot form. The result is the form's values.
     },
     "deliverySeconds": -9007199254740991,
     "reviewSeconds": -9007199254740991,
-    "createdAt": "2026-11-16T07:15:33.126Z"
+    "createdAt": "2026-01-01T00:00:00.000Z"
   }
 }
 ```
@@ -2598,7 +2616,7 @@ An immutable version of a command.
   },
   "deliverySeconds": -9007199254740991,
   "reviewSeconds": -9007199254740991,
-  "createdAt": "2026-11-16T07:15:33.138Z"
+  "createdAt": "2026-01-01T00:00:00.000Z"
 }
 ```
 
@@ -2783,7 +2801,7 @@ A short-lived presigned GET URL.
   "fileId": "",
   "name": "",
   "url": "",
-  "expiresAt": "2026-11-16T07:15:33.145Z"
+  "expiresAt": "2026-01-01T00:00:00.000Z"
 }
 ```
 
@@ -2941,8 +2959,8 @@ Every failed request answers this body.
   "threadId": null,
   "invocationId": null,
   "rejectionCode": "SIZE_MISMATCH",
-  "readyAt": "2026-11-16T07:15:33.148Z",
-  "createdAt": "2026-11-16T07:15:33.148Z"
+  "readyAt": "2026-01-01T00:00:00.000Z",
+  "createdAt": "2026-01-01T00:00:00.000Z"
 }
 ```
 
@@ -3163,7 +3181,7 @@ The buyer answered a `tool_call` report.
   },
   "replyToId": null,
   "streaming": true,
-  "createdAt": "2026-11-16T07:15:33.157Z"
+  "createdAt": "2026-01-01T00:00:00.000Z"
 }
 ```
 
@@ -3237,9 +3255,9 @@ The buyer answered a `tool_call` report.
   "messageSeq": -9007199254740991,
   "conversationHash": "",
   "status": "OPEN",
-  "expiresAt": "2026-11-16T07:15:33.160Z",
+  "expiresAt": "2026-01-01T00:00:00.000Z",
   "quoteId": null,
-  "createdAt": "2026-11-16T07:15:33.160Z"
+  "createdAt": "2026-01-01T00:00:00.000Z"
 }
 ```
 
@@ -3662,8 +3680,8 @@ A built-in Payvoke component opened in the buyer's chat. It waits for exactly on
     "threadId": null,
     "invocationId": null,
     "rejectionCode": "SIZE_MISMATCH",
-    "readyAt": "2026-11-16T07:15:33.172Z",
-    "createdAt": "2026-11-16T07:15:33.172Z"
+    "readyAt": "2026-01-01T00:00:00.000Z",
+    "createdAt": "2026-01-01T00:00:00.000Z"
   },
   "upload": {
     "url": "",
@@ -3671,7 +3689,7 @@ A built-in Payvoke component opened in the buyer's chat. It waits for exactly on
     "headers": {
       "additionalProperty": ""
     },
-    "expiresAt": "2026-11-16T07:15:33.172Z"
+    "expiresAt": "2026-01-01T00:00:00.000Z"
   }
 }
 ```

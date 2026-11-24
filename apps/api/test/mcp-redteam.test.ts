@@ -1,7 +1,7 @@
 /// <reference types="bun" />
-// Red-team suite for the MCP payment path (AP2, Debi et al.; 402Pilot, Li et
-// al.). A malicious agent controls every word it writes and every price it
-// offers; none of that may make an API key pay by itself.
+// Red-team suite for the MCP payment path. A malicious agent controls every
+// word it writes and every price it offers; none of that may make an API key
+// pay by itself.
 import { inject } from "#test/kit/http";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";

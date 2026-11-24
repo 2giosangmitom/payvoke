@@ -15,7 +15,11 @@ export function createSettlementService(
   resourceUrl: string,
   onIntent: (invocationId: string) => Promise<void> = async () => {},
 ) {
-  const journal = new SettlementJournal(db, { vault: chain.deployment.vault, resourceUrl });
+  const journal = new SettlementJournal(db, {
+    vault: chain.deployment.vault,
+    resourceUrl,
+    minFundingWindowSeconds: chain.deployment.minFundingWindowSeconds,
+  });
   return async (
     payload: PaymentPayload,
     requirements: PaymentRequirements,

@@ -355,6 +355,24 @@ describe("vault onchain admission preview", () => {
       await assert.rejects(f.validateWallet(), new RegExp(code));
       assert.ok(!f.calls.some((c) => c.method === "simulate"));
     });
+  it("simulates funding with the network's real fee and a gas ceiling, as the relayer will send it", async () => {
+    const f = await fixture();
+    f.state.baseFeePerGas = 25_000_000_000n;
+    assert.equal((await f.validateWallet()).kind, "new-admission");
+    const simulation = f.calls.find((c) => c.method === "simulate")!;
+    assert.equal(simulation.maxFeePerGas, 50_000_000_000n);
+    assert.equal(simulation.gas, 1_000_000n);
+  });
+  it("rejects a quote too close to expiry for the relayer's funding to land", async () => {
+    const f = await fixture();
+    // Still valid at the latest block, but inside the 30-second funding window.
+    f.state.now = BigInt(f.q.validUntil) - 10n;
+    await assert.rejects(f.validateWallet(), /quote_expired/);
+    assert.ok(!f.calls.some((c) => c.method === "simulate"));
+    // Just outside the window it is admitted.
+    f.state.now = BigInt(f.q.validUntil) - 30n;
+    assert.equal((await f.validateWallet()).kind, "new-admission");
+  });
   it("classifies an existing wallet-funded hold by its receive authorization digest", async () => {
     const f = await fixture();
     f.state.hold = matchingHold(

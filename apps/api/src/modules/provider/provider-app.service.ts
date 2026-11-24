@@ -1,7 +1,9 @@
+import { listingPressure } from "../presale/payment-pressure";
 import { randomUUID } from "node:crypto";
 import { getAddress } from "viem";
 import type { Cradle } from "../../container";
 import {
+  BadRequestError,
   ConflictError,
   NotFoundError,
   PayloadTooLargeError,
@@ -12,6 +14,12 @@ import type { AccountIdentity } from "../auth/auth.service";
 import { publishBlocker } from "../apps/schema";
 import { serializeOwnedApp, serializeOwnedCommand } from "../apps/serializers";
 import { IMAGE_MAX_BYTES, IMAGE_TYPES, type AppPatch, type NewApp } from "./provider.validation";
+
+// Agent names and descriptions are shown to buyers' AI assistants in search
+// results; text that gives the assistant orders is refused at publication.
+function assertListingText(...texts: (string | null | undefined)[]) {
+  if (listingPressure(...texts).length) throw new BadRequestError("LISTING_TEXT_NOT_ALLOWED");
+}
 
 const appSelect = {
   id: true,
@@ -52,6 +60,7 @@ export class ProviderAppService {
   // returns the original app; different fields are a conflict. Earnings are
   // always paid to the owner's wallet.
   async create(owner: AccountIdentity, { clientRequestId, fields: input }: NewApp) {
+    assertListingText(input.name, input.description);
     const ownerId = owner.id;
     const fields = { ...input, payoutAddress: getAddress(owner.walletAddress) };
     const where = { ownerId_clientRequestId: { ownerId, clientRequestId } };
@@ -99,6 +108,7 @@ export class ProviderAppService {
   }
 
   async update(appId: string, data: AppPatch) {
+    assertListingText(data.name, data.description);
     if (data.visibility === "PUBLIC" || data.description !== undefined) {
       const current = await this.db.app.findUniqueOrThrow({ where: { id: appId } });
       const next = {

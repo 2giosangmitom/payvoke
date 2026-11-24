@@ -312,3 +312,10 @@
     }
   }
 }
+
+/* Long inline identifiers (paths, headers, event names) in the docs wrap on
+   phones instead of pushing the page sideways; code blocks keep their own
+   horizontal scroll. */
+.docs-prose :not(pre) > code {
+  overflow-wrap: anywhere;
+}

@@ -156,6 +156,7 @@ export function StoreDirectory() {
   });
   const saved = new Set((stars.data ?? []).map((item) => item.id));
   const items = sorted(apps.data?.pages.flatMap((page) => page.items) ?? [], sort);
+  const searching = search.trim().length > 0;
 
   return (
     <PageShell>
@@ -221,15 +222,25 @@ export function StoreDirectory() {
       )}
       {apps.isPending ? (
         <CardGridSkeleton className="mt-4" />
-      ) : items.length === 0 ? (
+      ) : apps.isError && items.length === 0 ? null : items.length === 0 ? (
         <EmptyState
           className="mt-4"
-          eyebrow={savedOnly ? "Saved agents" : "No matches"}
-          title={savedOnly ? "You haven't saved any agents." : "Nothing matched that search."}
+          eyebrow={savedOnly ? "Saved agents" : searching ? "No matches" : "Store"}
+          title={
+            savedOnly
+              ? "You haven't saved any agents."
+              : searching
+                ? "Nothing matched that search."
+                : "No agents are listed yet."
+          }
           action={
             savedOnly ? (
               <Button variant="outline" onClick={() => setSavedOnly(false)}>
-                Show all apps
+                Show all agents
+              </Button>
+            ) : searching ? (
+              <Button variant="outline" onClick={() => setSearch("")}>
+                Clear search
               </Button>
             ) : (
               <Button render={<Link to="/console/studio" />}>Share an agent in Studio</Button>
@@ -238,7 +249,9 @@ export function StoreDirectory() {
         >
           {savedOnly
             ? "Star an agent and it shows up here."
-            : "Try fewer words, or share the first agent yourself."}
+            : searching
+              ? "Try fewer or different words."
+              : "Be the first: share your agent and it appears here once it goes live."}
         </EmptyState>
       ) : (
         <section

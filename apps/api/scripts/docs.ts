@@ -46,12 +46,28 @@ function llmsIndex(spec: Json & { paths: Record<string, Record<string, Operation
 }
 
 const spec = await builderSpec();
+// The Markdown renderer fills date-time examples with the current time, so
+// every run would differ and `--check` could never pass. Its copy of the spec
+// gets a fixed example instead; openapi.json itself is unchanged.
+const EXAMPLE_TIME = "2026-01-01T00:00:00.000Z";
+function stableExamples(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stableExamples);
+  if (!value || typeof value !== "object") return value;
+  const copy = Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, stableExamples(entry)]),
+  );
+  if (copy.format === "date-time" && copy.example === undefined && copy.examples === undefined)
+    copy.example = EXAMPLE_TIME;
+  return copy;
+}
+
 const json = `${JSON.stringify(spec, null, 2)}\n`;
 const outputs: Record<string, string> = {
   [join(frontend, "src/features/docs/openapi.json")]: json,
   [join(frontend, "public/openapi.json")]: json,
   [join(frontend, "public/llms.txt")]: llmsIndex(spec),
-  [join(frontend, "public/llms-full.txt")]: `${(await createMarkdownFromOpenApi(json)).trim()}\n`,
+  [join(frontend, "public/llms-full.txt")]:
+    `${(await createMarkdownFromOpenApi(JSON.stringify(stableExamples(spec)))).trim()}\n`,
 };
 
 if (process.argv.includes("--check")) {

@@ -34,6 +34,7 @@ import {
 } from "@/src/features/wallet/browser-key";
 import { EnableOneClick } from "@/src/features/wallet/one-click-pay";
 import { chainError } from "@/src/features/wallet/vault";
+import { explorerAddress } from "@/src/lib/explorer";
 
 // Testnet USDC for a wallet that is short.
 const FAUCET = "https://faucet.circle.com/";
@@ -167,6 +168,18 @@ export function PaymentConfirm({
         Your wallet signs one USDC authorization for exactly this job: to the Payvoke escrow, for{" "}
         {usdc(amount)} USDC. No gas, no deposit. Your wallet shows the amount in USDC&apos;s
         smallest unit ({amount.toString()} = {usdc(amount)} USDC).
+      </p>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        The recipient your wallet shows must be the escrow vault{" "}
+        <a
+          href={explorerAddress(vault)}
+          target="_blank"
+          rel="noreferrer"
+          className="font-mono text-primary underline-offset-4 hover:underline"
+        >
+          {short(vault)}
+        </a>
+        . If it is any other address, do not sign.
       </p>
     </div>
   );

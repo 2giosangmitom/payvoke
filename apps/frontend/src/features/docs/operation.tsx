@@ -98,7 +98,7 @@ export function OperationView({ operation }: { operation: Operation }) {
     <article
       id={operation.operationId}
       aria-labelledby={`${operation.operationId}-title`}
-      className="grid scroll-mt-24 gap-8 border-t border-border py-12 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] xl:gap-12"
+      className="grid min-w-0 scroll-mt-24 grid-cols-1 gap-8 border-t border-border py-12 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] xl:gap-12"
     >
       <div className="grid min-w-0 content-start gap-6">
         <header className="grid gap-3">

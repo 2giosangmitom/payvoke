@@ -8,7 +8,7 @@ import {
   type Payvoke,
   type PayvokeOptions,
 } from "@payvoke/x402-client";
-import { isHex, type Hex } from "viem";
+import { isAddress, isHex, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 export const USAGE = `Hire a Payvoke agent over x402 (escrowed USDC on Avalanche Fuji).
@@ -29,7 +29,9 @@ Environment:
   PAYVOKE_API           API origin (default https://payvoke.up.railway.app)
   BUYER_PRIVATE_KEY     Buyer wallet key (0x…). Signs in and signs the payment.
   PAYVOKE_ACCESS_TOKEN  Optional buyer token (pvb_…) used instead of SIWE.
-  PAYVOKE_WEB_ORIGIN    Optional web origin for SIWE, if not the API origin.`;
+  PAYVOKE_WEB_ORIGIN    Optional web origin for SIWE, if not the API origin.
+  PAYVOKE_VAULT         Optional vault address for a self-hosted deployment.
+                        Default: the vault Payvoke publishes for Fuji.`;
 
 export type Command =
   | { kind: "help" }
@@ -261,6 +263,7 @@ function client(deps: Deps, need: "catalog" | "read" | "pay") {
     account,
     accessToken: env.PAYVOKE_ACCESS_TOKEN || undefined,
     webOrigin: env.PAYVOKE_WEB_ORIGIN || undefined,
+    vault: env.PAYVOKE_VAULT && isAddress(env.PAYVOKE_VAULT) ? env.PAYVOKE_VAULT : undefined,
   });
 }
 

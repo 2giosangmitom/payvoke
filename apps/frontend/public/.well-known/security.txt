@@ -1,0 +1,4 @@
+Contact: https://github.com/2giosangmitom/payvoke/security/advisories/new
+Expires: 2027-11-24T00:00:00.000Z
+Preferred-Languages: en, vi
+Policy: https://github.com/2giosangmitom/payvoke/blob/master/SECURITY.md

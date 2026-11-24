@@ -1,6 +1,8 @@
 import type { Context } from "hono";
 import { errorTag } from "#core/runtime";
 import { logger } from "../logging";
+import type { AppEnv } from "./context";
+import { acquireStream } from "./limits";
 
 const log = logger("http", "sse");
 
@@ -24,6 +26,12 @@ export function eventStream(
   cacheControl: string,
   run: (stream: EventStream) => Promise<void>,
 ) {
+  // One client holds a bounded number of live streams (STREAMS_PER_CLIENT).
+  const release = acquireStream(c as Context<AppEnv>);
+  if (!release) {
+    c.header("Retry-After", "30");
+    return c.json({ error: "TOO_MANY_STREAMS" }, 429);
+  }
   let closed = false;
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>(
@@ -33,6 +41,7 @@ export function eventStream(
       },
       cancel() {
         closed = true;
+        release();
       },
     },
     { highWaterMark: BACKLOG_BYTES, size: (chunk) => chunk?.byteLength ?? 0 },
@@ -62,6 +71,7 @@ export function eventStream(
     .catch((error) => log.error("Event stream failed ({error})", { error: errorTag(error) }))
     .finally(() => {
       closed = true;
+      release();
       try {
         controller.close();
       } catch {

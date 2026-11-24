@@ -777,13 +777,15 @@ function CommandSuggestions({
             type="button"
             onClick={() => onCommand(command)}
             disabled={disabled}
-            className="group flex w-full items-baseline gap-3 px-2 py-2 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none disabled:opacity-50"
+            // Phones: the price moves under the description instead of
+            // pushing the row past the screen edge.
+            className="group grid w-full grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-0.5 px-2 py-2 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none disabled:opacity-50 sm:flex"
           >
             <code className="shrink-0 font-mono text-primary">/{command.name}</code>
-            <span className="min-w-0 flex-1 truncate text-muted-foreground group-hover:text-foreground">
+            <span className="min-w-0 flex-1 line-clamp-2 text-muted-foreground group-hover:text-foreground sm:truncate">
               {command.description}
             </span>
-            <span className="shrink-0 font-mono text-xs text-faint">
+            <span className="col-start-2 shrink-0 font-mono text-xs text-faint">
               {formatCommandPrice(command.revision)}
             </span>
           </button>

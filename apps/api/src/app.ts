@@ -10,7 +10,7 @@ import { createAppContainer } from "./container";
 import type { AppEnv } from "./http/context";
 import { logger } from "./logging";
 import { errorHandler, notFound } from "./http/errors";
-import { defaultBodyLimit, memoryRateStore, redisRateStore } from "./http/limits";
+import { defaultBodyLimit, globalLimits, memoryRateStore, redisRateStore } from "./http/limits";
 import { originGuard } from "./modules/auth/guard";
 import { mcpRoutes } from "./modules/mcp/mcp.routes";
 import { createGrantReader, type GrantReader } from "./modules/payments/autopay.service";
@@ -104,8 +104,41 @@ export function createApp(
         exposeHeaders: ["PAYMENT-REQUIRED", "PAYMENT-RESPONSE", "Location"],
       }),
     )
+    // Baseline per-client request budgets for every route (see limits.ts).
+    .use(globalLimits)
     .use(defaultBodyLimit(DEFAULT_BODY_LIMIT))
     .use(originGuard(config.WEB_ORIGIN))
+    // Probes for orchestrators and load balancers, outside `routes` so they
+    // are neither in the RPC client nor in the builder docs. Liveness answers
+    // while the process serves; readiness also needs Postgres and Redis. The
+    // body names failing components only, never connection details.
+    .get("/healthz", (c) => {
+      c.header("Cache-Control", "no-store");
+      return c.json({ status: "ok" });
+    })
+    .get("/readyz", async (c) => {
+      c.header("Cache-Control", "no-store");
+      const probe = async (check: () => Promise<unknown>) => {
+        try {
+          await Promise.race([
+            check(),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 2000)),
+          ]);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      const [database, redis] = await Promise.all([
+        probe(() => db.$queryRaw`SELECT 1`),
+        signals.redis ? probe(() => signals.redis!.send("PING", [])) : Promise.resolve(true),
+      ]);
+      const ready = database && redis;
+      return c.json(
+        { status: ready ? "ready" : "unavailable", database, redis },
+        ready ? 200 : 503,
+      );
+    })
     .route("/", routes)
     // Outside `routes`: MCP is not part of the RPC client.
     .route(

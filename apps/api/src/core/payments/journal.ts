@@ -1,5 +1,5 @@
 import { businessKey } from "@payvoke/shared/protocol";
-import { fundingCalldata, fundingOf } from "@payvoke/shared/x402/chain";
+import { fundingCalldata, fundingOf, fundingWindow } from "@payvoke/shared/x402/chain";
 import {
   NETWORK,
   readPaymentIntent,
@@ -28,7 +28,7 @@ export class SettlementError extends Error {
 }
 export type SettlementLease = { invocationId: string; owner: string; epoch: bigint };
 type Tx = Prisma.TransactionClient;
-type JournalPolicy = { vault: Address; resourceUrl: string };
+type JournalPolicy = { vault: Address; resourceUrl: string; minFundingWindowSeconds?: number };
 export type GasPolicy = {
   maxGasLimit: bigint;
   maxFeePerGas: bigint;
@@ -150,7 +150,9 @@ export class SettlementJournal {
         throw new SettlementError("ADMISSION_UNAVAILABLE");
       if (thread.activeQuoteId !== row.id) throw new SettlementError("THREAD_BUSY");
       const now = await databaseTime(tx);
-      if (document.validUntil * 1000 <= now.getTime())
+      // Same margin as the chain check: no new intent the relayer could not
+      // land before the authorization expires.
+      if (document.validUntil * 1000 < now.getTime() + Number(fundingWindow(this.policy)) * 1000)
         throw new SettlementError("QUOTE_EXPIRED", 410);
       await tx.invocation.create({
         data: { id: row.invocationId, quoteId: row.id, buyerId: input.buyerId },

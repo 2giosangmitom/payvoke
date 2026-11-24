@@ -32,6 +32,7 @@ import { getStats } from "@/src/features/people/api";
 import { FigureStrip } from "@/src/features/stats/earnings";
 import { formatUsdc } from "@/src/features/apps/format";
 import { getActivity, type ActivityItem } from "@/src/features/activity/api";
+import { explorerTx, shortHash } from "@/src/lib/explorer";
 import { cn } from "@/src/lib/utils";
 
 const toUsdc = (atomic: string) => Number(BigInt(atomic)) / 1_000_000;
@@ -54,6 +55,23 @@ const toneClass: Record<Stage["tone"], string> = {
 };
 
 // Every paid run opens the chat thread it came from.
+// The funding transaction on the block explorer: the hold can be checked on
+// chain without trusting this page.
+function ChainLink({ hash }: { hash: string }) {
+  return (
+    <a
+      href={explorerTx(hash)}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1 font-mono text-xs text-primary underline-offset-4 hover:underline"
+      aria-label={`Funding transaction ${hash} on Snowtrace`}
+    >
+      {shortHash(hash)}
+      <ArrowUpRight size={12} aria-hidden="true" />
+    </a>
+  );
+}
+
 export function ActivityLink({
   item,
   children,
@@ -224,6 +242,7 @@ export function ActivityPage() {
                     {item.commandName ? `/${item.commandName}` : ""}
                   </span>
                   <span className="text-xs text-faint">{stage.detail}</span>
+                  {item.transaction && <ChainLink hash={item.transaction} />}
                 </li>
               ))}
             </ul>
@@ -235,6 +254,7 @@ export function ActivityPage() {
                   <TableHead>Status</TableHead>
                   <TableHead>Next</TableHead>
                   <TableHead>Paid</TableHead>
+                  <TableHead>On chain</TableHead>
                   <TableHead className="sr-only">Open</TableHead>
                 </TableRow>
               </TableHeader>
@@ -268,6 +288,13 @@ export function ActivityPage() {
                       title={new Date(item.createdAt).toLocaleString()}
                     >
                       {relative(Date.parse(item.createdAt) / 1000)}
+                    </TableCell>
+                    <TableCell>
+                      {item.transaction ? (
+                        <ChainLink hash={item.transaction} />
+                      ) : (
+                        <span className="text-xs text-faint">Pending</span>
+                      )}
                     </TableCell>
                     <TableCell>
                       <ActivityLink item={item}>

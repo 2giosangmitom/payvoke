@@ -1,3 +1,4 @@
+import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -20,6 +21,7 @@ import { getWallet, usdc, type WalletSummary } from "@/src/features/wallet/api";
 import { OneClickSection } from "@/src/features/wallet/one-click-pay";
 import { ClaimDeferred, useClaimable } from "@/src/features/wallet/vault-actions";
 import { cn } from "@/src/lib/utils";
+import { explorerAddress } from "@/src/lib/explorer";
 
 type Row = {
   label: string;
@@ -300,9 +302,26 @@ export function WalletPage() {
         title="Wallet"
         description="Your USDC on Avalanche Fuji: in your wallet and held in escrow for jobs in progress."
         actions={
-          <Button variant="outline" render={<Link to="/console/activity" />}>
-            Payment activity
-          </Button>
+          <>
+            {summary.data?.vault && (
+              <Button
+                variant="ghost"
+                render={
+                  <a
+                    href={explorerAddress(summary.data.vault)}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="The escrow vault contract on Snowtrace"
+                  />
+                }
+              >
+                Vault contract <ArrowUpRight />
+              </Button>
+            )}
+            <Button variant="outline" render={<Link to="/console/activity" />}>
+              Payment activity
+            </Button>
+          </>
         }
       />
       {summary.isPending ? (

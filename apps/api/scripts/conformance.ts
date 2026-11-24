@@ -1,4 +1,4 @@
-// Runs the backend, protocol and vault suites once, then checks every rule in
+// Runs the backend, protocol, SDK and vault suites once, then checks every rule in
 // test/conformance/rules.ts against the tests that actually passed.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -21,6 +21,7 @@ const bun = (suite: Suite) => {
 const commands: Record<Suite, { cwd: string; command: string; report?: string }[]> = {
   backend: [{ cwd: `${root}apps/api`, ...bun("backend") }],
   protocol: [{ cwd: `${root}packages/shared`, ...bun("protocol") }],
+  sdk: [{ cwd: `${root}packages/x402-client`, ...bun("sdk") }],
   vault: [{ cwd: `${root}packages/vault`, command: "bunx hardhat test" }],
 };
 
@@ -81,7 +82,7 @@ rmSync(reports, { recursive: true, force: true });
 let failed = false;
 for (const rule of rules) {
   if (rule.deferred) {
-    console.log(`DEFERRED ${rule.id} (${rule.source}) ${rule.requirement}\n  ${rule.deferred}`);
+    console.log(`DEFERRED ${rule.id} (${rule.area}) ${rule.requirement}\n  ${rule.deferred}`);
     continue;
   }
   const lines = rule.evidence.map((e) => ({ ...e, outcome: outcomes[e.suite].get(e.test) }));
@@ -89,7 +90,7 @@ for (const rule of rules) {
   const broken = lines.filter((line) => line.outcome !== "pass");
   if (!ok || broken.length) failed = true;
   console.log(
-    `${ok && !broken.length ? "PASS" : "FAIL"} ${rule.id} (${rule.source}) ${rule.requirement}`,
+    `${ok && !broken.length ? "PASS" : "FAIL"} ${rule.id} (${rule.area}) ${rule.requirement}`,
   );
   for (const line of lines)
     console.log(`  [${line.outcome ?? "missing"}] ${line.suite}: ${line.test}`);

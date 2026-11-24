@@ -1,7 +1,7 @@
 import { x402Facilitator } from "@x402/core/facilitator";
 import type { FacilitatorClient } from "@x402/core/server";
 import type { PaymentPayload, PaymentRequirements, SupportedResponse } from "@x402/core/types";
-import { createPublicClient, getAddress, http, zeroAddress } from "viem";
+import { createPublicClient, getAddress, http } from "viem";
 import { NETWORK, SCHEME } from "@payvoke/shared/x402";
 import { VaultChain } from "@payvoke/shared/x402/chain";
 import { VaultFacilitatorScheme, VaultValidationError } from "@payvoke/shared/x402/facilitator";
@@ -10,6 +10,7 @@ import type { Jobs } from "#core/queue";
 import { type DeploymentEnv, vaultDeployment } from "#core/runtime";
 import { createSettlementService } from "#core/payments/settlement";
 import { createPaymentValidator } from "#core/payments/validation";
+import { deploymentPolicyProblems } from "#core/payments/deployment-policy";
 
 export type FacilitatorOptions = DeploymentEnv & { SETTLEMENT_ENABLED: boolean };
 
@@ -100,16 +101,10 @@ export function createFacilitator(
       const policy = await db.deploymentPolicy.findUnique({ where: { activeSlot: "active" } });
       if (
         !policy ||
-        getAddress(policy.vault) !== deployment.vault ||
-        policy.feeBps < 0 ||
-        policy.feeBps > deployment.feeCapBps ||
-        policy.quoteLifetimeSeconds <= 0 ||
-        policy.quoteLifetimeSeconds > deployment.maxQuoteLifetimeSeconds ||
-        policy.maxHoldSeconds <= policy.quoteLifetimeSeconds + policy.resolutionGraceSeconds ||
-        policy.maxHoldSeconds > deployment.maxHoldSeconds ||
-        policy.resolutionGraceSeconds <= 0 ||
-        !policy.minGrossAmount.greaterThan(0) ||
-        getAddress(policy.feeRecipient) === zeroAddress
+        deploymentPolicyProblems(
+          { ...policy, minGrossAmount: BigInt(policy.minGrossAmount.toFixed(0)) },
+          deployment,
+        ).length
       ) {
         throw new VaultValidationError("deployment_policy_mismatch", 503);
       }

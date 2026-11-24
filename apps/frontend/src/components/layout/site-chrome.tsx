@@ -59,7 +59,7 @@ export function SiteHeader({ current }: { current: SiteSection }) {
         }
       }}
     >
-      <div className="container-page flex h-16 items-center gap-3 sm:gap-6">
+      <div className="container-page flex h-16 items-center gap-2 sm:gap-6">
         <Brand />
         <nav aria-label="Main navigation" className="ml-6 hidden items-center gap-1 lg:flex">
           {navItems.map((item) => (

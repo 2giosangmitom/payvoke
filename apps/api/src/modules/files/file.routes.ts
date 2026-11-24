@@ -41,8 +41,12 @@ export const fileRoutes = new Hono<AppEnv>()
         await c.var.cradle.fileService.requestBuyerUpload(c.var.account.id, c.req.valid("json")),
       ),
   )
-  .post("/v1/files/:fileId/completions", requireAccount, async (c) =>
-    c.json(await c.var.cradle.fileService.completeBuyer(c.var.account.id, c.req.param("fileId"))),
+  .post(
+    "/v1/files/:fileId/completions",
+    rateLimit("upload-completions", 60),
+    requireAccount,
+    async (c) =>
+      c.json(await c.var.cradle.fileService.completeBuyer(c.var.account.id, c.req.param("fileId"))),
   )
   .get("/v1/files/:fileId/download", requireAccount, async (c) =>
     c.json(await c.var.cradle.fileService.buyerDownload(c.var.account.id, c.req.param("fileId"))),
@@ -86,6 +90,7 @@ export const fileRoutes = new Hono<AppEnv>()
   )
   .post(
     `${work}/:fileId/completions`,
+    rateLimit("upload-completions", 60),
     builderRoute({
       operationId: "completeUpload",
       tag: "Files",

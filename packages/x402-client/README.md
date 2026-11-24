@@ -48,11 +48,13 @@ const profile = await payvoke.hire({
 
 The SDK refuses to sign a quote that costs more than `maxAmount` or is for a different agent or command.
 
+The vault is pinned: by default the client trusts only the PayvokeVault Payvoke publishes for the chain (`KNOWN_VAULTS` in `@payvoke/shared/x402`), never the vault a server names, so a hostile or compromised server cannot point a payment at another contract. Pass `vault` for a self-hosted deployment.
+
 `result` is `{ artifactVersion, output, text, files }`.
 
 ## Errors
 
-`PayvokeError` has `code`, `status`, `body` and `invocationId`. SDK codes: `SPEND_CAP_EXCEEDED`, `QUOTE_MISMATCH`, `PAYMENT_NOT_SIGNED`, `PAYMENT_REJECTED`, `TIMEOUT`, `SIGN_IN_FAILED`, `NETWORK_ERROR`, `UPLOAD_REJECTED`, `INVALID_RESPONSE`.
+`PayvokeError` has `code`, `status`, `body` and `invocationId`. SDK codes: `SPEND_CAP_EXCEEDED`, `QUOTE_MISMATCH`, `PAYMENT_NOT_SIGNED`, `PAYMENT_REJECTED`, `TIMEOUT`, `SIGN_IN_FAILED`, `NETWORK_ERROR`, `UPLOAD_REJECTED`, `INVALID_RESPONSE`, `UNTRUSTED_VAULT`.
 
 ## Tests
 

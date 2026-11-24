@@ -49,10 +49,12 @@ const commandErrors = {
     "INVALID_MAX_AMOUNT",
     "INVALID_TERMS",
     "TERMS_EXCEED_POLICY",
+    "LISTING_TEXT_NOT_ALLOWED",
   ],
   409: ["COMMAND_NAME_TAKEN"],
   422: ["PRICE_BELOW_FLOOR"],
   429: ["RATE_LIMITED"],
+  503: ["POLICY_NOT_CONFIGURED"],
 };
 
 // Command routes authenticate in the handler: session or app key.
@@ -192,6 +194,7 @@ export const providerRoutes = new Hono<AppEnv>()
         400: ["INVALID_COMMANDS", "DUPLICATE_COMMAND_NAME", ...commandErrors[400]],
         422: commandErrors[422],
         429: commandErrors[429],
+        503: commandErrors[503],
       },
     }),
     async (c) =>

@@ -42,6 +42,9 @@ export type VaultDeployment = {
   feeCapBps: number;
   maxQuoteLifetimeSeconds: number;
   maxHoldSeconds: number;
+  // Quote lifetime a new admission needs left; MIN_FUNDING_WINDOW_SECONDS
+  // when unset.
+  minFundingWindowSeconds?: number;
 };
 export type VaultRpcClient = Pick<
   PublicClient,
@@ -73,6 +76,27 @@ export function fundingCalldata(q: InvocationQuote, funding: FundingIntent): Hex
         args: [q, funding.authorization, funding.signature],
       });
 }
+
+// A new admission needs this much quote lifetime left. The facilitator checks
+// a quote at the latest block, but the relayer's transaction lands seconds
+// later: an authorization that expires in between still passes simulation and
+// then reverts on chain at the relayer's expense, which an attacker could
+// repeat to burn the relayer's gas. Refusing quotes this close to expiry turns
+// that revert into a clean `quote_expired`.
+// The default; a deployment sets its own with MIN_FUNDING_WINDOW_SECONDS.
+export const MIN_FUNDING_WINDOW_SECONDS = 30n;
+export const fundingWindow = (deployment: Pick<VaultDeployment, "minFundingWindowSeconds">) =>
+  deployment.minFundingWindowSeconds === undefined
+    ? MIN_FUNDING_WINDOW_SECONDS
+    : BigInt(deployment.minFundingWindowSeconds);
+
+// Funding is simulated with the network's real fee and a fixed gas ceiling,
+// as the relayer's transaction will run. A plain eth_call runs with a zero
+// base fee and the block's whole gas limit, so a contract wallet whose
+// signature check depends on either (block.basefee, gasleft) could pass the
+// simulation and then revert on chain at the relayer's expense; a signature
+// check that burns more gas than a payment needs is refused here as well.
+export const SIMULATION_GAS = 1_000_000n;
 
 const RELAYER_ROLE = keccak256(stringToHex("RELAYER_ROLE"));
 const reverts: Record<string, string> = {
@@ -300,7 +324,7 @@ export class VaultChain {
         );
         assert(q.grossAmount > 0n, "invalid_amount");
         assert(q.feeBps <= feeCap, "fee_cap_exceeded");
-        assert(now < BigInt(q.validUntil), "quote_expired");
+        assert(now + fundingWindow(d) <= BigInt(q.validUntil), "quote_expired");
         assert(
           q.validUntil < q.deliveryDeadline &&
             q.deliveryDeadline <= q.releaseNotBefore &&
@@ -315,6 +339,11 @@ export class VaultChain {
           await this.admitGrant(q, intent.authorization, intent.signature, block.number, now);
         }
         assert(q.grossAmount <= balance, "insufficient_balance");
+        const baseFee = (block as { baseFeePerGas?: bigint | null }).baseFeePerGas;
+        const fees =
+          typeof baseFee === "bigint" && baseFee > 0n
+            ? { gas: SIMULATION_GAS, maxFeePerGas: baseFee * 2n, maxPriorityFeePerGas: 0n }
+            : {};
         const result: Hex =
           intent.mode === "authorization"
             ? (
@@ -324,6 +353,7 @@ export class VaultChain {
                     functionName: "fundWithAuthorization",
                     args: [q, intent.signature],
                     account: d.relayer,
+                    ...fees,
                   }),
                 )
               ).result
@@ -334,6 +364,7 @@ export class VaultChain {
                     functionName: "fundWithGrant",
                     args: [q, intent.authorization, intent.signature],
                     account: d.relayer,
+                    ...fees,
                   }),
                 )
               ).result;

@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Lint, types and the generated builder docs: fast, no services needed.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # postinstall generates the Prisma client.
+      - run: bun install --frozen-lockfile
+      - run: bunx oxlint
+      - name: Typecheck
+        run: |
+          for dir in apps/api apps/frontend packages/shared packages/x402-client \
+                     examples/csv-analyst examples/cv-reviewer examples/job-finder examples/x402-buyer; do
+            echo "::group::$dir"
+            (cd "$dir" && bunx tsc --noEmit)
+            echo "::endgroup::"
+          done
+      - name: Builder docs are up to date
+        run: bun run --cwd apps/api docs --check
+
+  # PayvokeVault: Solidity and viem tests on Hardhat's in-process chain.
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun run --cwd packages/vault compile
+      - run: bun run --cwd packages/vault test
+      # The shared protocol test compares its ABI with the compiled vault.
+      - run: cd packages/shared && bun test
+
+  # Unit, integration and e2e tests. The API suite runs on embedded PGlite and
+  # in-process signals, so no Postgres or Redis service is required.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      # Some e2e fixtures read the compiled vault ABI.
+      - run: bun run --cwd packages/vault compile
+      - run: bun run --cwd apps/api test
+      - run: bun run --cwd apps/frontend test
+      - name: SDK and examples
+        run: |
+          for dir in packages/x402-client examples/csv-analyst examples/cv-reviewer \
+                     examples/job-finder examples/x402-buyer; do
+            echo "::group::$dir"
+            (cd "$dir" && bun test)
+            echo "::endgroup::"
+          done
+
+  # Production images build from the repository root, as compose.yml does.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [check]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: false
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+      - name: Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/frontend/Dockerfile
+          push: false
+          build-args: VITE_API_ORIGIN=https://api.example.invalid
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max

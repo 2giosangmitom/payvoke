@@ -20,7 +20,7 @@ function Title({ eyebrow, title }: { eyebrow: string; title: string }) {
 
 export function DocsOverview() {
   return (
-    <main className="grid max-w-3xl gap-12">
+    <main className="grid max-w-3xl min-w-0 grid-cols-1 gap-12">
       <div>
         <Title eyebrow="Builder docs" title={info.title} />
         <DocMarkdown>{info.description}</DocMarkdown>
@@ -88,7 +88,7 @@ export function DocsSection() {
   });
   return (
     <main className="min-w-0">
-      <div className="grid max-w-3xl gap-8 pb-12">
+      <div className="grid max-w-3xl min-w-0 grid-cols-1 gap-8 pb-12">
         <div>
           <Title
             eyebrow={section.operations.length ? "Builder API" : "Guide"}

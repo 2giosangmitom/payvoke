@@ -227,6 +227,8 @@ export class PaymentStatusService {
               : operation.state,
           executionStatus: row.executionStatus,
           financialStatus: financial.get(operation.invocationKey) ?? null,
+          // The funding transaction, for checking the hold on a block explorer.
+          transaction: operation.attempt?.transactionHash ?? null,
           deliveryDeadline: quote.deliveryDeadline,
           releaseNotBefore: quote.releaseNotBefore,
           resolveBy: quote.resolveBy,

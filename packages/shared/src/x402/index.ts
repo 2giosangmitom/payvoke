@@ -39,6 +39,12 @@ export const NETWORK = "eip155:43113" as const;
 export const ASSET = "0x5425890298aed601595a70AB815c96711a31Bc65" as const;
 export const SCHEME = "payvoke-escrow";
 export const SCHEME_VERSION = "2";
+// The PayvokeVault Payvoke deploys and publishes per chain. A client trusts
+// this address unless its caller names another vault; it never takes the
+// vault from a server's answer, since a hostile server could name its own.
+export const KNOWN_VAULTS: Readonly<Record<number, `0x${string}`>> = {
+  43113: "0xc8d77919e1D9A473eB8D45C729613943eaF6f034",
+};
 
 // Integers on the wire are canonical decimal strings, including uint16/uint48.
 export type WireQuote = { [K in keyof InvocationQuote]: string };

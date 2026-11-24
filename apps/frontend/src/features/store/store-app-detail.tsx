@@ -149,7 +149,7 @@ export function StoreAppDetail({ appId }: { appId: string }) {
               disabled={!session || save.isPending}
               onClick={() => save.mutate()}
             >
-              <Star fill={starred ? "currentColor" : "none"} /> {starred ? "Saved" : "Save app"}
+              <Star fill={starred ? "currentColor" : "none"} /> {starred ? "Saved" : "Save agent"}
             </Button>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {suspended

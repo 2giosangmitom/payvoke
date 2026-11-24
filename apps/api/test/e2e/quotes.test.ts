@@ -1136,6 +1136,13 @@ describe("quotes, x402 and isolated settlement", () => {
 
   it("keeps an expired quote's UNKNOWN operation in the session slot; polling is free and private", async () => {
     await db.deploymentPolicy.updateMany({ data: { quoteLifetimeSeconds: 2 } });
+    // A 2-second quote is inside the default funding window; this test is
+    // about what happens after expiry, so it admits the intent without one.
+    journal = new SettlementJournal(db, {
+      vault,
+      resourceUrl: `${api}/v1/invocations`,
+      minFundingWindowSeconds: 0,
+    });
     const q = await quote();
     const { payload } = await pending(q);
     const lease = (await journal.claim(q.invocationId, "worker"))!;
@@ -1179,6 +1186,13 @@ describe("quotes, x402 and isolated settlement", () => {
 
   it("rejects an unattempted intent permanently, without creating a retry attempt", async () => {
     await db.deploymentPolicy.updateMany({ data: { quoteLifetimeSeconds: 2 } });
+    // A 2-second quote is inside the default funding window; this test is
+    // about what happens after expiry, so it admits the intent without one.
+    journal = new SettlementJournal(db, {
+      vault,
+      resourceUrl: `${api}/v1/invocations`,
+      minFundingWindowSeconds: 0,
+    });
     const q = await quote();
     const { payload } = await pending(q);
     const lease = (await journal.claim(q.invocationId, "worker"))!;

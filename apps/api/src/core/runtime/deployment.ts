@@ -16,6 +16,8 @@ export const deploymentEnv = {
   VAULT_FEE_CAP_BPS: envInteger(),
   VAULT_MAX_QUOTE_LIFETIME_SECONDS: envInteger(),
   VAULT_MAX_HOLD_SECONDS: envInteger(),
+  // Quote lifetime a payment needs left to be admitted (see chain.ts).
+  MIN_FUNDING_WINDOW_SECONDS: envInteger({ min: 0, max: 300 }).optional(),
 };
 export type DeploymentEnv = z.output<z.ZodObject<typeof deploymentEnv>>;
 
@@ -44,5 +46,6 @@ export function vaultDeployment(config: DeploymentEnv): VaultDeployment {
     feeCapBps: config.VAULT_FEE_CAP_BPS,
     maxQuoteLifetimeSeconds: config.VAULT_MAX_QUOTE_LIFETIME_SECONDS,
     maxHoldSeconds: config.VAULT_MAX_HOLD_SECONDS,
+    minFundingWindowSeconds: config.MIN_FUNDING_WINDOW_SECONDS,
   };
 }

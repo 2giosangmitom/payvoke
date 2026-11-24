@@ -1,10 +1,12 @@
 import type { Cradle } from "../../container";
 import { Prisma, type App, type AppCommandRevision } from "#core/db";
 import { sameJson } from "@payvoke/shared/x402";
+import { listingPressure } from "../presale/payment-pressure";
 import {
   BadRequestError,
   ConflictError,
   NotFoundError,
+  ServiceUnavailableError,
   UnprocessableEntityError,
 } from "../../errors";
 import { serializeOwnedCommand } from "../apps/serializers";
@@ -32,15 +34,23 @@ export class ProviderCommandService {
     if (duplicate) throw new ConflictError("COMMAND_NAME_TAKEN");
   }
 
-  private async admitTerms({ revision }: CommandDefinition) {
-    const policy = await this.db.deploymentPolicy.findUnique({ where: { activeSlot: "active" } });
+  private async admitTerms({ description, revision }: CommandDefinition) {
+    // Listing text is read by buyers' assistants; it may not address them.
     if (
-      !policy ||
+      listingPressure(description, JSON.stringify(revision.options), JSON.stringify(revision.terms))
+        .length
+    )
+      throw new BadRequestError("LISTING_TEXT_NOT_ALLOWED");
+    const policy = await this.db.deploymentPolicy.findUnique({ where: { activeSlot: "active" } });
+    // An operator setup gap, not the builder's terms: say so instead of
+    // blaming the command (see `bun run policy`).
+    if (!policy) throw new ServiceUnavailableError("POLICY_NOT_CONFIGURED");
+    if (
       revision.deliverySeconds +
         revision.reviewSeconds +
         policy.resolutionGraceSeconds +
         policy.quoteLifetimeSeconds >
-        policy.maxHoldSeconds
+      policy.maxHoldSeconds
     )
       throw new BadRequestError("TERMS_EXCEED_POLICY");
     // A slightly late delivery still needs its whole review before resolveBy,

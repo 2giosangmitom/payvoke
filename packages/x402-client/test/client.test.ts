@@ -253,6 +253,7 @@ test("signs in with SIWE, pays the 402 and returns the delivered result", async 
     timeline: (q) => delivered(q),
   });
   const payvoke = createPayvoke({
+    vault,
     baseUrl: api,
     webOrigin: web,
     account,
@@ -445,6 +446,29 @@ test("never signs over the spend cap or for another agent", async () => {
   expect(stranger.signed()).toBeNull();
 });
 
+test("refuses a server that names a vault other than the trusted one, before signing", async () => {
+  const account = privateKeyToAccount(generatePrivateKey());
+  // No `vault` option: the client trusts Payvoke's published Fuji vault, and
+  // this server's catalog names another one.
+  const hostile = fakeApi({ account });
+  const refused = await createPayvoke({
+    baseUrl: api,
+    webOrigin: web,
+    account,
+    fetch: hostile.fetch,
+    ...fast,
+  })
+    .hire({
+      appId: "app-1",
+      command: "quick_review",
+      arguments: { cv_text: "hello" },
+      maxAmount: 1_000_000n,
+    })
+    .catch((e) => e);
+  expect(refused.code).toBe("UNTRUSTED_VAULT");
+  expect(hostile.signed()).toBeNull();
+});
+
 test("surfaces the API's error codes", async () => {
   const account = privateKeyToAccount(generatePrivateKey());
   const offline = fakeApi({ account, firstAnswer: json({ error: "APP_OFFLINE" }, 409) });
@@ -519,6 +543,7 @@ test("surfaces the API's error codes", async () => {
   // Better Auth's own error shape.
   const intruder = privateKeyToAccount(generatePrivateKey());
   const login = await createPayvoke({
+    vault,
     baseUrl: api,
     webOrigin: web,
     account: intruder,
@@ -607,6 +632,7 @@ test("an access token replaces SIWE: bearer auth, no Origin, no sign-in", async 
     timeline: (q) => delivered(q),
   });
   const payvoke = createPayvoke({
+    vault,
     baseUrl: api,
     account,
     accessToken: "pvb_test",

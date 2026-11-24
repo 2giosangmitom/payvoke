@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { decodePaymentResponseHeader } from "@x402/core/http";
-import { quoteResource, type QuoteDocument } from "@payvoke/shared/x402";
+import { KNOWN_VAULTS, quoteResource, type QuoteDocument } from "@payvoke/shared/x402";
 import { readChallenge, signChallenge, x402Response } from "@payvoke/shared/x402/client";
 import { getAddress, type Address, type Hex } from "viem";
 import { createSiweMessage } from "viem/siwe";
@@ -35,7 +35,10 @@ export type PayvokeOptions = {
   // The web app origin the API trusts for SIWE and cookie writes. Default:
   // the origin of `baseUrl` (a deployment serving web and API together).
   webOrigin?: string;
-  // The PayvokeVault you trust. Default: the one the catalog names.
+  // The PayvokeVault you trust. Default: the vault Payvoke publishes for the
+  // chain (KNOWN_VAULTS). Set it for a self-hosted deployment. The client
+  // never takes the vault from the server, so a server that names another
+  // vault is refused before anything is signed.
   vault?: Address;
   fetch?: FetchLike;
   // Between two status reads while the hold is pending, and while no thread
@@ -184,9 +187,17 @@ export function createPayvoke(options: PayvokeOptions): Payvoke {
   }
   async function trustedVault() {
     if (vault) return vault;
+    const known = KNOWN_VAULTS[CHAIN_ID];
+    if (!known) throw new PayvokeError("UNTRUSTED_VAULT", 0, { message: "No known vault for this chain" });
+    vault = getAddress(known);
+    // Fail early and clearly when the deployment uses another vault; the
+    // payment would be refused before signing anyway.
     const named = (await catalog()).vault;
-    if (!named) throw new PayvokeError("INVALID_RESPONSE", 200, { message: "No vault configured" });
-    vault = getAddress(named);
+    if (named && getAddress(named) !== vault)
+      throw new PayvokeError("UNTRUSTED_VAULT", 200, {
+        message: "The server names a vault this client does not trust; pass `vault` to opt in",
+        vault: named,
+      });
     return vault;
   }
 

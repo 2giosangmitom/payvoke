@@ -31,11 +31,17 @@ export const defaultBodyLimit = (maxSize: number) => {
 // process memory. No proxy headers are trusted.
 export type RateStore = { hit(key: string, windowMs: number): Promise<number> };
 
+// Expired windows are swept once the map grows past this, so a flood of
+// distinct clients cannot grow process memory without bound.
+const MEMORY_SWEEP_AT = 10_000;
+
 export function memoryRateStore(): RateStore {
   const windows = new Map<string, { count: number; resetAt: number }>();
   return {
     async hit(key, windowMs) {
       const now = Date.now();
+      if (windows.size >= MEMORY_SWEEP_AT)
+        for (const [name, window] of windows) if (window.resetAt <= now) windows.delete(name);
       const current = windows.get(key);
       if (!current || current.resetAt <= now) {
         windows.set(key, { count: 1, resetAt: now + windowMs });
@@ -126,17 +132,27 @@ export const addressLimit = (name: string, max: number, windowMs: number) =>
     await next();
   });
 
+// The key a client is counted under. A request from the network is counted
+// by its address only: the token prefix in its Authorization header is not
+// verified yet, so keying on it would let a client mint a fresh bucket per
+// request with made-up tokens. MCP tools call the API in process, without a
+// socket ("local"); those are counted per buyer token, since the outer /mcp
+// request was already counted by address.
+export const clientKey = (c: Context<AppEnv>) => {
+  const from = address(c);
+  if (from !== "local") return from;
+  const token = /^Bearer (pv[bk]_[a-f0-9]{16})\./.exec(c.req.header("authorization") ?? "")?.[1];
+  return token ?? from;
+};
+
 // `max` requests per minute for one route and client. A store error lets the request
 // through rather than failing it; the limit is abuse control, not accounting.
 export const rateLimit = (name: string, max: number) =>
   createMiddleware<AppEnv>(async (c, next) => {
     const { rateStore } = c.var.cradle;
-    // MCP tools call the API in process, without a socket: count those per
-    // buyer token rather than all as one "local" client.
-    const token = /^Bearer pvb_([a-f0-9]{16})\./.exec(c.req.header("authorization") ?? "")?.[1];
     let count = 0;
     try {
-      count = await rateStore.hit(`${name}:${token ? `pvb_${token}` : address(c)}`, 60000);
+      count = await rateStore.hit(`${name}:${clientKey(c)}`, 60000);
     } catch {
       count = 0;
     }
@@ -146,3 +162,73 @@ export const rateLimit = (name: string, max: number) =>
     }
     await next();
   });
+
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+// Never limited: liveness and readiness probes, and CORS preflights.
+const UNLIMITED = new Set(["/healthz", "/readyz"]);
+
+// The baseline every route gets on top of its own limit: requests per minute
+// per client, and a tighter budget for writes. A route without a specific
+// limit (a search, an SSE reconnect loop, a provider report) is still bounded.
+// Configured by RATE_LIMIT_PER_MINUTE and RATE_LIMIT_WRITES_PER_MINUTE; 0
+// turns a budget off.
+let proxyWarned = false;
+export const globalLimits = createMiddleware<AppEnv>(async (c, next) => {
+  if (c.req.method === "OPTIONS" || UNLIMITED.has(c.req.path)) return next();
+  const { rateStore, config, log } = c.var.cradle;
+  // Behind a proxy without TRUSTED_PROXY_HOPS every client shares the proxy's
+  // address and one budget; say so once instead of failing silently.
+  if (!proxyWarned && !config.TRUSTED_PROXY_HOPS && c.req.header("x-forwarded-for")) {
+    proxyWarned = true;
+    log.warn(
+      "Requests carry X-Forwarded-For but TRUSTED_PROXY_HOPS is 0: all clients share one rate-limit budget",
+    );
+  }
+  const key = clientKey(c);
+  const budgets: [string, number][] = [["all", config.RATE_LIMIT_PER_MINUTE]];
+  if (WRITE_METHODS.has(c.req.method))
+    budgets.push(["writes", config.RATE_LIMIT_WRITES_PER_MINUTE]);
+  for (const [name, max] of budgets) {
+    if (!max) continue;
+    let count = 0;
+    try {
+      count = await rateStore.hit(`global-${name}:${key}`, 60000);
+    } catch {
+      count = 0;
+    }
+    if (count > max) {
+      c.header("Retry-After", "60");
+      return c.json({ error: "RATE_LIMITED" }, 429);
+    }
+  }
+  await next();
+});
+
+// Concurrent live streams (SSE) per client in this process. Each open stream
+// holds a socket and polls the database, so an unbounded number of them is a
+// cheap way to exhaust both. The API runs as one replica (see compose.yml).
+const openStreams = new Map<string, number>();
+export function acquireStream(c: Context<AppEnv>): (() => void) | null {
+  const max = c.var.cradle?.config?.STREAMS_PER_CLIENT ?? 0;
+  if (!max) return () => {};
+  // Streams open only after authentication, so they are counted per account
+  // (buyer streams) or per agent (the app-key feed): users behind one shared
+  // address do not compete for the same slots.
+  const appId = c.req.param("appId");
+  const key = c.var.account?.id
+    ? `account:${c.var.account.id}`
+    : appId
+      ? `app:${appId}`
+      : clientKey(c);
+  const open = openStreams.get(key) ?? 0;
+  if (open >= max) return null;
+  openStreams.set(key, open + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (openStreams.get(key) ?? 1) - 1;
+    if (left <= 0) openStreams.delete(key);
+    else openStreams.set(key, left);
+  };
+}

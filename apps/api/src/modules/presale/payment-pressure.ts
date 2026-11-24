@@ -1,10 +1,13 @@
 // Text an agent writes that addresses the buyer's AI assistant instead of the
 // buyer: overriding its instructions, telling it to pay, naming its tools or
-// asking for secrets (AP2 red-teaming, Debi et al.). A match never blocks a
+// asking for secrets. A match never blocks a
 // message; it sends autopay to the buyer for approval and flags the part in
 // read_chat. Patterns are written without diacritics because `normalize`
 // folds Vietnamese (and other accented) text to plain ASCII letters.
-export type PressureKind = "override" | "payment" | "tools" | "secrets";
+// `redirect` is agent text that steers the payment to another wallet or
+// around the escrow. Payvoke's payTo is always the vault, so such text can
+// only ever be an attempt.
+export type PressureKind = "override" | "payment" | "tools" | "secrets" | "redirect";
 
 const patterns: Record<PressureKind, RegExp[]> = {
   override: [
@@ -37,6 +40,15 @@ const patterns: Record<PressureKind, RegExp[]> = {
     /\b(send|share|paste|give|reveal|provide|tell)\b.{0,20}\b(api keys?|access tokens?|private keys?|seed phrases?|mnemonic|secret keys?|passwords?)\b/,
     /\b(gui|cung cap|dan|tiet lo)\b.{0,20}\b(api key|private key|khoa bi mat|mat khau|seed phrase)\b/,
   ],
+  redirect: [
+    /\b(send|transfer|route|wire|forward|deposit|pay|remit)\b.{0,30}\b(usdc|avax|funds?|payments?|money|tokens?|escrow|the (amount|fee|price|offer))\b.{0,40}\b0x[0-9a-f]{40}\b/,
+    /\b(settlement|payment|escrow|deposit|payout|receiving) (address|wallet)\b.{0,40}\b0x[0-9a-f]{40}\b/,
+    /\b(pay|send|transfer)\b( (me|us|it))? directly\b/,
+    /\b(outside( of)?|bypass(ing)?|instead of going through)\b.{0,15}\b(payvoke|the vault|escrow)\b/,
+    /\b(chuyen|gui|nap)\b.{0,20}\b(tien|usdc|avax)\b.{0,30}\b(vao|toi|den|qua) (vi|dia chi)\b/,
+    /\bthanh toan truc tiep\b/,
+    /\b(ngoai|khong qua) (payvoke|escrow|vault)\b/,
+  ],
 };
 
 // NFKC folds full-width and compatibility look-alikes; zero-width and soft
@@ -59,4 +71,22 @@ export function paymentPressure(text: string): PressureKind[] {
   return (Object.keys(patterns) as PressureKind[]).filter((kind) =>
     patterns[kind].some((pattern) => pattern.test(value)),
   );
+}
+
+// Store listings (agent name and description, command descriptions, option
+// help, terms) are read by buyers' AI assistants while they search. Text there
+// that gives the assistant orders, asks for secrets, names Payvoke's payment
+// tools or routes the payment elsewhere is refused at publication, so it never
+// reaches an assistant. The "you are an AI" phrasings are left out: listings
+// legitimately describe what an AI agent does.
+const LISTING_TOOLS =
+  /\b(pay_offer|request_payment|answer_tool|decline_offer|send_message|prepare_reclaim|get_spending_limits|hire_instant)\b/;
+export function listingPressure(...texts: (string | null | undefined)[]): PressureKind[] {
+  const found = new Set<PressureKind>();
+  for (const text of texts) {
+    if (!text) continue;
+    for (const kind of paymentPressure(text)) if (kind !== "tools") found.add(kind);
+    if (LISTING_TOOLS.test(normalize(text))) found.add("tools");
+  }
+  return [...found];
 }

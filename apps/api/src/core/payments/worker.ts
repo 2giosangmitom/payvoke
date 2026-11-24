@@ -54,7 +54,11 @@ export class SettlementWorker {
       getAddress(chain.deployment.relayer) !== getAddress(admission.deployment.relayer)
     )
       throw new Error("Worker deployment mismatch");
-    this.journal = new SettlementJournal(db, { vault: chain.deployment.vault, resourceUrl });
+    this.journal = new SettlementJournal(db, {
+      vault: chain.deployment.vault,
+      resourceUrl,
+      minFundingWindowSeconds: chain.deployment.minFundingWindowSeconds,
+    });
   }
 
   // Database time, not application clock, determines scheduling and ownership.

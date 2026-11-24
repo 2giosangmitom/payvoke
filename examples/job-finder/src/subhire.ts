@@ -3,7 +3,7 @@
 // second, separate escrow: if the review fails or times out, only its hold
 // is refunded (by the vault) and Job Finder carries on without it.
 import { createPayvoke, type HireEvent, type Payvoke } from "@payvoke/x402-client";
-import { isHex, type Hex } from "viem";
+import { isHex, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { Run } from "./payvoke";
 
@@ -45,8 +45,13 @@ export function subhireSettings(env: {
 
 // One SDK client for the agent's wallet: it signs in once (SIWE) and keeps
 // the session for every later sub-hire.
-export function createReviewer(baseUrl: string, key: Hex, webOrigin?: string): Reviewer {
-  return createPayvoke({ baseUrl, account: privateKeyToAccount(key), webOrigin });
+export function createReviewer(
+  baseUrl: string,
+  key: Hex,
+  webOrigin?: string,
+  vault?: Address,
+): Reviewer {
+  return createPayvoke({ baseUrl, account: privateKeyToAccount(key), webOrigin, vault });
 }
 
 // Streams a short note into the job's thread, hires quick_review with the CV

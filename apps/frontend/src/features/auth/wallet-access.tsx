@@ -79,6 +79,12 @@ export function WalletAccess({ label = "Sign in", variant = "header" }: WalletAc
       sessionAddress.toLowerCase() === address.toLowerCase()) ||
       (verifiedAddress && verifiedAddress.toLowerCase() === address.toLowerCase())),
   );
+  // A live session whose wallet has not reconnected (locked extension, another
+  // browser profile): the console still works, so show the account rather
+  // than "Sign in", and let the user sign out without connecting a wallet.
+  const sessionOnly = Boolean(
+    session && !isConnected && sessionAddress && isAddress(sessionAddress),
+  );
   const correctChain = chainId === avalancheFuji.id;
   const pending = isConnecting || isSwitching || busy !== null;
 
@@ -134,7 +140,7 @@ export function WalletAccess({ label = "Sign in", variant = "header" }: WalletAc
       if (result.error) throw new Error(result.error.message);
       queryClient.removeQueries({ queryKey: ["account"] });
       setVerifiedAddress(null);
-      await disconnectAsync();
+      if (isConnected) await disconnectAsync();
       await refetch();
       setOpen(false);
       void navigate({ to: "/" });
@@ -145,8 +151,13 @@ export function WalletAccess({ label = "Sign in", variant = "header" }: WalletAc
     }
   }
 
-  const signedIn = sessionMatches && address;
-  const buttonLabel = signedIn ? shortAddress(address) : isConnected && address ? "Sign in" : label;
+  const accountAddress = sessionMatches ? address : sessionOnly ? sessionAddress : undefined;
+  const signedIn = Boolean(accountAddress);
+  const buttonLabel = accountAddress
+    ? shortAddress(accountAddress)
+    : isConnected && address
+      ? "Sign in"
+      : label;
   const openDialog = () => {
     setError("");
     setOpen(true);
@@ -161,7 +172,7 @@ export function WalletAccess({ label = "Sign in", variant = "header" }: WalletAc
           variant={signedIn ? "outline" : "ghost"}
           className="h-10 px-3"
           onClick={openDialog}
-          aria-label={signedIn ? `Account ${address}` : buttonLabel}
+          aria-label={signedIn ? `Account ${accountAddress}` : buttonLabel}
         >
           {signedIn && <span aria-hidden="true" className="size-2 bg-primary" />}
           <span className={cn(signedIn && "font-mono text-[13px] max-sm:hidden")}>
@@ -174,7 +185,7 @@ export function WalletAccess({ label = "Sign in", variant = "header" }: WalletAc
           size="lg"
           variant={variant === "secondary" ? "outline" : "default"}
           onClick={openDialog}
-          aria-label={signedIn ? `Account ${address}` : buttonLabel}
+          aria-label={signedIn ? `Account ${accountAddress}` : buttonLabel}
         >
           {signedIn ? (
             <span aria-hidden="true" className="size-1.5 bg-current" />
@@ -201,14 +212,34 @@ export function WalletAccess({ label = "Sign in", variant = "header" }: WalletAc
               <Wallet size={20} strokeWidth={1.5} />
             </div>
             <DialogTitle className="text-2xl">
-              {sessionMatches ? "Your account" : "Sign in"}
+              {sessionMatches || sessionOnly ? "Your account" : "Sign in"}
             </DialogTitle>
             <DialogDescription className="leading-relaxed">
               {sessionMatches
                 ? "This wallet is signed in to Payvoke."
-                : "Connect a wallet and sign a message. There is no transaction and no gas fee."}
+                : sessionOnly
+                  ? `Signed in as ${shortAddress(sessionAddress!)}. Reconnect this wallet to pay for jobs, or sign out.`
+                  : "Connect a wallet and sign a message. There is no transaction and no gas fee."}
             </DialogDescription>
           </DialogHeader>
+
+          {sessionOnly && (
+            <div className="grid gap-2">
+              <Button
+                size="lg"
+                onClick={() => {
+                  setOpen(false);
+                  void navigate({ to: "/console" });
+                }}
+              >
+                Open console <ArrowRight />
+              </Button>
+              <Button size="lg" variant="outline" disabled={pending} onClick={logOut}>
+                {busy === "logout" ? <LoaderCircle className="animate-spin" /> : <LogOut />}
+                Sign out
+              </Button>
+            </div>
+          )}
 
           {!isConnected ? (
             <div className="grid gap-2">
@@ -252,7 +283,8 @@ export function WalletAccess({ label = "Sign in", variant = "header" }: WalletAc
               ))}
               {connectors.length === 0 && (
                 <p className="text-sm leading-relaxed text-muted-foreground">
-                  No browser wallet found. Install a wallet such as MetaMask, Phantom or Trust Wallet to continue.
+                  No browser wallet found. Install a wallet such as MetaMask, Phantom or Trust
+                  Wallet to continue.
                 </p>
               )}
             </div>

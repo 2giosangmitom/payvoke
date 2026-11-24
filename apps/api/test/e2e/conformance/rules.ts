@@ -1,13 +1,14 @@
-// x402 conformance manifest. Each rule from the 2026 x402 security research names
+// x402 conformance manifest. Each security rule of the payment path names
 // the existing negative tests that prove it. `bun run test:conformance` fails when
 // a rule has no passing test or when a listed test is renamed, skipped or missing,
 // so coverage cannot pass silently.
 
-export type Suite = "backend" | "protocol" | "vault";
+export type Suite = "backend" | "protocol" | "sdk" | "vault";
 export type Evidence = { suite: Suite; test: string };
 export type Rule = {
   id: string;
-  source: string;
+  // The part of the payment path the rule protects.
+  area: string;
   requirement: string;
   evidence: Evidence[];
   // Out of the payment scope; reported explicitly, never counted as passing.
@@ -17,11 +18,12 @@ export type Rule = {
 const backend = (test: string): Evidence => ({ suite: "backend", test });
 const protocol = (test: string): Evidence => ({ suite: "protocol", test });
 const vault = (test: string): Evidence => ({ suite: "vault", test });
+const sdk = (test: string): Evidence => ({ suite: "sdk", test });
 
 export const rules: Rule[] = [
   {
     id: "SR1",
-    source: "P1",
+    area: "authorization",
     requirement: "Payment proof must match the requirements the server persisted",
     evidence: [
       backend(
@@ -32,13 +34,13 @@ export const rules: Rule[] = [
   },
   {
     id: "SR2",
-    source: "P1, P4 P18",
+    area: "grant signer",
     requirement: "Only the grant's session signer can authorize a hold",
     evidence: [vault("test_WrongSignerIsRejected()"), vault("test_MalformedAndWrongSignatures()")],
   },
   {
     id: "SR3",
-    source: "P1, P4 P17",
+    area: "authorization",
     requirement: "Expired or revoked authorizations never reserve a hold",
     evidence: [
       vault("test_ExpiredQuoteAtExactDeadline()"),
@@ -49,7 +51,7 @@ export const rules: Rule[] = [
   },
   {
     id: "SR4",
-    source: "P1, P3 M4, P4 P5",
+    area: "settlement",
     requirement: "Report success only after the hold is finalized onchain",
     evidence: [
       backend(
@@ -63,7 +65,7 @@ export const rules: Rule[] = [
   },
   {
     id: "SR5",
-    source: "P1, P6",
+    area: "settlement",
     requirement: "Fail fast on payments that cannot settle or do not cover sponsored gas",
     evidence: [
       backend("enforces the approved price floor and defaults the evidence floor in signed terms"),
@@ -73,7 +75,7 @@ export const rules: Rule[] = [
   },
   {
     id: "SR6",
-    source: "P1, P4 P13",
+    area: "gas budget",
     requirement: "Bound sponsored gas per transaction and over a rolling budget",
     evidence: [
       backend("fails closed on fee/gas/balance/nonce limits before signing"),
@@ -84,7 +86,7 @@ export const rules: Rule[] = [
   },
   {
     id: "SR7",
-    source: "P1",
+    area: "settlement",
     requirement: "Settle revalidates everything instead of trusting an earlier verify",
     evidence: [
       backend(
@@ -95,7 +97,7 @@ export const rules: Rule[] = [
   },
   {
     id: "SR8",
-    source: "P1",
+    area: "relayer",
     requirement: "Only allowlisted reserveHold calldata on the configured vault is signed",
     evidence: [
       backend(
@@ -105,7 +107,7 @@ export const rules: Rule[] = [
   },
   {
     id: "F1",
-    source: "P2 I3, P3 M3",
+    area: "binding",
     requirement: "A signature cannot pay for another invocation, quote or resource",
     evidence: [
       protocol("every quote field and domain binds consent"),
@@ -116,7 +118,7 @@ export const rules: Rule[] = [
   },
   {
     id: "F2",
-    source: "P2 I4, P4 P3",
+    area: "replay",
     requirement: "Concurrent or replayed submissions settle at most one hold",
     evidence: [
       backend("journals one immutable intent and invocation under duplicate admission"),
@@ -128,7 +130,7 @@ export const rules: Rule[] = [
   },
   {
     id: "F3",
-    source: "P2 I2, P4 P8",
+    area: "grant caps",
     requirement: "Grant caps cannot be overdrawn",
     evidence: [
       vault("test_PerCallCap()"),
@@ -141,7 +143,7 @@ export const rules: Rule[] = [
   },
   {
     id: "F4",
-    source: "P2 I1/I5",
+    area: "escrow",
     requirement: "No provider work is dispatched before funds are held",
     evidence: [
       backend("records a late/closed hold as paid but never queues an expired delivery"),
@@ -150,7 +152,7 @@ export const rules: Rule[] = [
   },
   {
     id: "M1",
-    source: "P3, P4 P1/P9",
+    area: "encoding",
     requirement: "Canonical typed encoding (EIP-712 + JCS) and strict integers",
     evidence: [
       protocol("matches published EIP-712 hashes, signature and recovered session signer"),
@@ -161,7 +163,7 @@ export const rules: Rule[] = [
   },
   {
     id: "M2",
-    source: "P3",
+    area: "relayer",
     requirement: "Only the authorized facilitator/relayer can settle a leaked header",
     evidence: [
       vault("test_OnlyRelayerCanFund()"),
@@ -170,7 +172,7 @@ export const rules: Rule[] = [
   },
   {
     id: "M3",
-    source: "P3",
+    area: "binding",
     requirement: "Authorizations are single-use and bound to the buyer's own quote",
     evidence: [
       vault("test_NewGrantCannotChargeExistingInvocation()"),
@@ -180,7 +182,7 @@ export const rules: Rule[] = [
   },
   {
     id: "M4",
-    source: "P3",
+    area: "settlement",
     requirement: "Deliver only after reserve and finality (two-phase)",
     evidence: [
       backend(
@@ -190,7 +192,7 @@ export const rules: Rule[] = [
   },
   {
     id: "M5",
-    source: "P3, P4 P16",
+    area: "transport",
     requirement: "Payment responses are no-store and payment headers are never logged",
     evidence: [
       backend("keeps payment metadata uncacheable and free of prompts, PII and signatures"),
@@ -198,14 +200,21 @@ export const rules: Rule[] = [
   },
   {
     id: "M6",
-    source: "P3",
+    area: "discovery",
     requirement: "Discovery resists steering by fake metadata, Sybil providers and injection",
-    evidence: [],
-    deferred: "Store ranking is outside the payment scope",
+    evidence: [
+      // Listings that address the buyer's assistant are refused at publication.
+      backend("refuses store listings that give buyers' assistants orders"),
+      // Track records come from escrow outcomes; self-purchases count for nothing.
+      backend("rates success, refunds, on-time delivery and speed over closed jobs"),
+      backend("hides rates until enough jobs have closed and marks new agents"),
+      // Ratings need a settled, paid job.
+      backend("rates agents only after a settled job, and shows owners, usage and profiles"),
+    ],
   },
   {
     id: "PII",
-    source: "P5",
+    area: "privacy",
     requirement: "Payment metadata carries only opaque IDs, hashes and a fixed description",
     evidence: [
       backend("keeps payment metadata uncacheable and free of prompts, PII and signatures"),
@@ -213,7 +222,7 @@ export const rules: Rule[] = [
   },
   {
     id: "AP1",
-    source: "P12",
+    area: "assistant safety",
     requirement:
       "Agent-written text aimed at the buyer's assistant never makes autopay sign a debit",
     evidence: [
@@ -225,7 +234,7 @@ export const rules: Rule[] = [
   },
   {
     id: "DL1",
-    source: "P10",
+    area: "assistant safety",
     requirement: "Autopay defers to the buyer on a raised or unusual price or an unproven agent",
     evidence: [
       backend("red team: an agent that raises its own offer needs the user's approval"),
@@ -233,8 +242,57 @@ export const rules: Rule[] = [
     ],
   },
   {
+    id: "TW1",
+    area: "settlement",
+    requirement:
+      "A quote too close to expiry for the relayer to land its funding is refused before simulation or signing",
+    evidence: [backend("rejects a quote too close to expiry for the relayer's funding to land")],
+  },
+  {
+    id: "RD1",
+    area: "assistant safety",
+    requirement:
+      "Agent text that routes the payment to another wallet or around the escrow sends autopay to the buyer",
+    evidence: [
+      backend("flags text that routes the payment to another wallet or around the escrow"),
+      backend("red team: injection in an offer or a built-in tool cannot make autopay sign"),
+    ],
+  },
+  {
+    id: "SIM1",
+    area: "settlement",
+    requirement:
+      "Funding is simulated with the network's real fee and a gas ceiling, so a contract wallet cannot pass simulation and revert on chain",
+    evidence: [
+      backend(
+        "simulates funding with the network's real fee and a gas ceiling, as the relayer will send it",
+      ),
+    ],
+  },
+  {
+    id: "VT1",
+    area: "client trust",
+    requirement:
+      "The SDK trusts only the vault it was given or Payvoke's published vault, never the one a server names",
+    evidence: [
+      sdk("refuses a server that names a vault other than the trusted one, before signing"),
+    ],
+  },
+  {
+    id: "RL1",
+    area: "abuse limits",
+    requirement:
+      "Every route has a per-client request and write budget, live streams are capped per client, and made-up tokens cannot open fresh budgets",
+    evidence: [
+      backend("caps every route per client, and writes tighter, without touching probes"),
+      backend("does not let made-up bearer tokens open a fresh bucket per request"),
+      backend("caps concurrent live streams per client and frees a slot when one closes"),
+      backend("sweeps expired windows so many distinct clients cannot grow memory forever"),
+    ],
+  },
+  {
     id: "RB1",
-    source: "Payvoke x402 escrow",
+    area: "binding",
     requirement:
       "A payment is accepted only at the resource URL frozen into its quote's signed terms",
     evidence: [
@@ -245,7 +303,7 @@ export const rules: Rule[] = [
   },
   {
     id: "IN1",
-    source: "Payvoke x402 escrow",
+    area: "escrow",
     requirement:
       "Instant x402 purchases keep the standard 402 round trip, gate before settling and hold funds in the per-job escrow",
     evidence: [

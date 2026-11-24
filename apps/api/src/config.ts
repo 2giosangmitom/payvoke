@@ -12,6 +12,11 @@ const schema = z.object({
   // Reverse proxies in front of the API that append X-Forwarded-For. 0 trusts
   // no header and limits by socket address. Set 1 behind one TLS proxy.
   TRUSTED_PROXY_HOPS: envInteger({ min: 0, max: 5 }).default(0),
+  // Baseline abuse limits on every route, per client and minute (0 = off),
+  // and live event streams (SSE) one client may hold open at once.
+  RATE_LIMIT_PER_MINUTE: envInteger({ min: 0, max: 100000 }).default(1200),
+  RATE_LIMIT_WRITES_PER_MINUTE: envInteger({ min: 0, max: 100000 }).default(300),
+  STREAMS_PER_CLIENT: envInteger({ min: 0, max: 1000 }).default(16),
   // Housekeeping: auto-archive agents offline this many days, delete unused
   // accounts this many days old, and remove unreferenced storage objects.
   // Abuse limits on agent creation: live agents per owner, and create
@@ -45,6 +50,9 @@ const schema = z.object({
   VAULT_FEE_CAP_BPS: optionalInteger(),
   VAULT_MAX_QUOTE_LIFETIME_SECONDS: optionalInteger(),
   VAULT_MAX_HOLD_SECONDS: optionalInteger(),
+  // Seconds of quote lifetime a payment needs left to be admitted, so the
+  // relayer's funding lands before the buyer's authorization expires.
+  MIN_FUNDING_WINDOW_SECONDS: envInteger({ min: 0, max: 300 }).default(30),
   // S3-compatible file storage; FILES_ENABLED=true requires the S3_* settings.
   ...storageEnv,
   FILE_MAX_BYTES: envInteger({ min: 1, max: 1073741824 }).default(26214400),
@@ -103,7 +111,10 @@ export function deploymentConfig(config: Config): DeploymentEnv {
   };
   if (Object.values(value).some((entry) => entry === undefined))
     throw new Error("Payments require the vault deployment configuration");
-  return value as DeploymentEnv;
+  return {
+    ...value,
+    MIN_FUNDING_WINDOW_SECONDS: config.MIN_FUNDING_WINDOW_SECONDS,
+  } as DeploymentEnv;
 }
 
 // A signing worker's gas budget; every value is required and none is inferred.

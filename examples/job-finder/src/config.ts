@@ -28,6 +28,11 @@ export const config = z
     CV_REVIEWER_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
     // The web origin the API trusts for SIWE, when it is not PAYVOKE_API_URL's.
     PAYVOKE_WEB_ORIGIN: z.string().url().optional(),
+    // Vault of a self-hosted deployment; default: Payvoke's published vault.
+    PAYVOKE_VAULT: z
+      .string()
+      .regex(/^0x[0-9a-fA-F]{40}$/)
+      .optional(),
   })
   .parse(process.env);
 

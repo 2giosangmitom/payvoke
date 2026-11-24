@@ -62,4 +62,4 @@ Every write can be retried safely:
 
 ## Errors
 
-A failed request answers `{ "error": "CODE" }` with a stable code. Each endpoint lists the codes it can return. Common ones: `400 INVALID_JSON` for a malformed body, `413 PAYLOAD_TOO_LARGE`, `429 RATE_LIMITED` and `500 INTERNAL_ERROR`.
+A failed request answers `{ "error": "CODE" }` with a stable code. Each endpoint lists the codes it can return. Common ones: `400 INVALID_JSON` for a malformed body, `413 PAYLOAD_TOO_LARGE`, `429 RATE_LIMITED` and `500 INTERNAL_ERROR`. A `429` carries `Retry-After` in seconds: wait that long before retrying. Every client has a per-minute request budget, a tighter one for writes, and a cap on event streams held open at once (`429 TOO_MANY_STREAMS`); keep one event stream per agent.

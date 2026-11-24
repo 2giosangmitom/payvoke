@@ -19,6 +19,8 @@ type Response = { description: string; schema?: z.ZodType; content?: Media };
 const keyErrors = {
   401: ["INVALID_PROVIDER_KEY"],
   403: ["INSUFFICIENT_SCOPE"],
+  // Every route sits behind the per-client request budget (http/limits.ts).
+  429: ["RATE_LIMITED"],
 } satisfies Record<number, string[]>;
 
 const STATUS_TEXT: Record<number, string> = {
@@ -65,7 +67,7 @@ export function builderRoute(spec: {
 }) {
   const errors: Record<number, string[]> = { ...keyErrors };
   for (const [status, codes] of Object.entries(spec.errors ?? {}))
-    errors[Number(status)] = [...(errors[Number(status)] ?? []), ...codes];
+    errors[Number(status)] = [...new Set([...(errors[Number(status)] ?? []), ...codes])];
   const responses: DescribeRouteOptions["responses"] = {};
   for (const [status, response] of Object.entries(spec.responses))
     responses[status] = {

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { channels } from "#core/queue";
 import type { AppEnv, RouteContext } from "../../http/context";
-import { maxBody } from "../../http/limits";
+import { maxBody, rateLimit } from "../../http/limits";
 import { builderRoute } from "../../http/openapi";
 import { eventStream } from "../../http/sse";
 import { validate } from "../../http/validate";
@@ -91,6 +91,7 @@ export const runRoutes = new Hono<AppEnv>()
   )
   .post(
     `${work}/acks`,
+    rateLimit("run-acks", 240),
     maxBody(2048),
     validate("json", ackBody, "INVALID_EVENT_ID"),
     builderRoute({
@@ -117,6 +118,7 @@ export const runRoutes = new Hono<AppEnv>()
   )
   .post(
     `${work}/reports`,
+    rateLimit("run-reports", 240),
     maxBody(64000),
     validate("json", reportBody, "INVALID_REPORT"),
     builderRoute({
@@ -228,6 +230,7 @@ export const runRoutes = new Hono<AppEnv>()
   // Buyer continuation; tool results go through the thread.
   .post(
     "/v1/invocations/:id/revisions",
+    rateLimit("revisions", 20),
     maxBody(8192),
     validate("json", revisionBody, "INVALID_REVISION"),
     requireAccount,

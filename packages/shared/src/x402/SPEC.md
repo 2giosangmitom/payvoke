@@ -297,7 +297,7 @@ Refusals carry a snake_case code. Codes from vault reverts:
 | `authorization_used`                                                                               | This quote's EIP-3009 nonce is already used             |
 | `insufficient_balance`                                                                             | The buyer's USDC balance is below `amount`              |
 | `insufficient_allowance`                                                                           | Grant funding without enough vault allowance            |
-| `quote_expired`                                                                                    | `validUntil` has passed                                 |
+| `quote_expired`                                                                                    | `validUntil` has passed, or is under 30 s away          |
 | `grant_not_found`, `grant_revoked`, `grant_expired`, `grant_epoch_mismatch`                        | Grant state                                             |
 | `per_call_limit_exceeded`, `period_limit_exceeded`, `total_limit_exceeded`                         | Grant limits                                            |
 | `fee_cap_exceeded`, `deadline_invalid`, `invalid_amount`, `invalid_asset`, `invalid_configuration` | Quote outside vault rules                               |
@@ -345,6 +345,14 @@ Codes from the server and facilitator:
   holds no key.
 - **Finality before service.** The agent never starts on an unfinal hold, so a
   reorg cannot leave work done but unpaid.
+- **Funding window.** A new admission needs at least 30 seconds of quote
+  lifetime left (`MIN_FUNDING_WINDOW_SECONDS`, configurable per deployment; the
+  policy's quote lifetime must exceed it), checked by the facilitator, the
+  journal and the settlement worker right before it signs. Without the margin
+  an authorization could pass simulation at the latest block and expire before
+  the relayer's transaction lands, reverting at the relayer's expense, which
+  an attacker could repeat to burn sponsored gas. Such a quote is refused as
+  `quote_expired`.
 - **Gates before payment.** Authentication, body validation and ownership checks run
   before the payment gateway. Stock x402 middleware that settles before validating
   the body is not used.
