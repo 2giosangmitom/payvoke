@@ -18,4 +18,14 @@ Import the repository with these settings:
 - **Build Command / Output Directory:** leave as framework defaults
 - **Install Command:** leave at the detected Bun workspace default
 
-Set `VITE_API_ORIGIN` in Vercel's environment variables to the deployed backend origin, then redeploy.
+Set these Vercel build variables and redeploy:
+
+| Variable           | Payvoke production value         |
+| ------------------ | -------------------------------- |
+| `API_PROXY_TARGET` | `https://payvoke.up.railway.app` |
+| `VITE_API_ORIGIN`  | `https://payvoke.xyz`            |
+
+Set the backend's `WEB_ORIGIN` to the same canonical web origin (`https://payvoke.xyz`).
+Nitro rewrites `/v1/**` and `/mcp` to the backend; browser requests must use the
+web origin so the SIWE and session cookies stay first-party. Redirect other
+frontend hostnames to the canonical domain before users sign in.

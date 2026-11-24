@@ -35,6 +35,7 @@ import {
 } from "@/src/components/ui/dialog";
 import { clearBrowserKeys } from "@/src/features/wallet/browser-key";
 import { authClient } from "@/src/features/auth/auth-client";
+import { walletChoices } from "@/src/features/auth/wallet-connectors";
 import { cn } from "@/src/lib/utils";
 
 export const shortAddress = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
@@ -48,23 +49,24 @@ function walletError(error: unknown): string {
   return message.length > 160 ? "Unable to complete the request. Please try again." : message;
 }
 
+const signInProgress = {
+  challenge: "Preparing sign-in…",
+  signature: "Waiting for signature…",
+  verify: "Verifying sign-in…",
+};
+
 type WalletAccessProps = { label?: string; variant?: "header" | "hero" | "secondary" };
 
 export function WalletAccess({ label = "Sign in", variant = "header" }: WalletAccessProps) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"sign" | "logout" | null>(null);
+  const [busy, setBusy] = useState<keyof typeof signInProgress | "logout" | null>(null);
   const [verifiedAddress, setVerifiedAddress] = useState<string | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { address, chainId, isConnected } = useConnection();
+  const { address, chainId, connector, isConnected } = useConnection();
   const { connectors: allConnectors, connectAsync, isPending: isConnecting } = useConnect();
-  // Explicit targets and EIP-6963 discovery can list the same wallet twice.
-  const connectors = allConnectors.filter(
-    (c, i, list) =>
-      list.findIndex((o) => o.name.toLowerCase() === c.name.toLowerCase()) === i &&
-      !(c.id === "injected" && list.length > 1 && c.name === "Injected"),
-  );
+  const connectors = walletChoices(allConnectors);
   const { disconnectAsync } = useDisconnect();
   const { switchChainAsync, isPending: isSwitching } = useSwitchChain();
   const { signMessageAsync } = useSignMessage();
@@ -87,10 +89,11 @@ export function WalletAccess({ label = "Sign in", variant = "header" }: WalletAc
   );
   const correctChain = chainId === avalancheFuji.id;
   const pending = isConnecting || isSwitching || busy !== null;
+  const signInLabel = busy && busy !== "logout" ? signInProgress[busy] : null;
 
   async function signIn() {
     if (!address || !isConnected || !correctChain) return;
-    setBusy("sign");
+    setBusy("challenge");
     setError("");
     try {
       // Sign out an earlier session when authenticating a different wallet.
@@ -102,7 +105,11 @@ export function WalletAccess({ label = "Sign in", variant = "header" }: WalletAc
       }
       const challenge = await authClient.siwe.nonce();
       if (challenge.error || !challenge.data?.nonce) {
-        throw new Error(challenge.error?.message || "Could not generate a sign-in challenge.");
+        throw new Error(
+          challenge.error?.status === 429
+            ? "Too many sign-in attempts. Wait a minute and try again."
+            : "Could not start wallet sign-in. Please try again.",
+        );
       }
       const issuedAt = new Date();
       const message = createSiweMessage({
@@ -115,11 +122,25 @@ export function WalletAccess({ label = "Sign in", variant = "header" }: WalletAc
         issuedAt,
         expirationTime: new Date(issuedAt.getTime() + 5 * 60 * 1000),
       });
-      const signature = await signMessageAsync({ message });
+      setBusy("signature");
+      const signature = await signMessageAsync({ account: address, connector, message });
+      setBusy("verify");
       const verified = await authClient.siwe.verify({ message, signature });
-      if (verified.error || !verified.data) {
-        throw new Error(verified.error?.message || "Signature verification failed.");
+      if (verified.error || !verified.data?.success) {
+        if (verified.error?.code === "INVALID_SIWE_BROWSER")
+          throw new Error(
+            "Sign-in could not read the challenge cookie. Allow cookies for Payvoke and try again.",
+          );
+        if (verified.error?.status === 429)
+          throw new Error("Too many sign-in attempts. Wait and try again.");
+        throw new Error("Payvoke could not verify your sign-in. Please try signing a new message.");
       }
+      const confirmed = await authClient.getSession();
+      if (confirmed.error) throw new Error("Could not confirm your sign-in. Please try again.");
+      if (!confirmed.data?.session)
+        throw new Error(
+          "Payvoke could not keep you signed in. Allow cookies for this site and try again.",
+        );
       setVerifiedAddress(address);
       await refetch();
       setOpen(false);
@@ -357,9 +378,9 @@ export function WalletAccess({ label = "Sign in", variant = "header" }: WalletAc
                 </Button>
               ) : (
                 <Button size="lg" disabled={pending || sessionLoading} onClick={signIn}>
-                  {busy === "sign" ? <LoaderCircle className="animate-spin" /> : <ShieldCheck />}
-                  {busy === "sign" ? "Waiting for signature…" : "Sign in"}
-                  {busy !== "sign" && <ArrowRight />}
+                  {signInLabel ? <LoaderCircle className="animate-spin" /> : <ShieldCheck />}
+                  {signInLabel ?? "Sign in"}
+                  {!signInLabel && <ArrowRight />}
                 </Button>
               )}
               {!sessionMatches && (
