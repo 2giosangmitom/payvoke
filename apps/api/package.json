@@ -46,7 +46,7 @@
     "@standard-community/standard-openapi": "^0.2.11",
     "@x402/core": "2.28.0",
     "awilix": "13.0.5",
-    "better-auth": "1.7.11",
+    "better-auth": "1.7.16",
     "close-with-grace": "^2.5.0",
     "dotenv": "^18.0.9",
     "hono": "^4.13.17",
